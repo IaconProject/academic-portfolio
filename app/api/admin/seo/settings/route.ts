@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { revalidateTag } from 'next/cache';
 import { getSeoExperienceData } from '@/lib/seo-repository';
 import { serverSupabase } from '@/lib/supabase/server';
 import {
@@ -200,6 +201,7 @@ export async function PATCH(request: Request) {
   }
 
   revalidateSeoRoutes();
+  revalidateTag('seo-insights', { expire: 0 });
   return apiSuccess({
     ...payload,
     canonicalUrl: getSiteUrl(),

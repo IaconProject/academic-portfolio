@@ -37,6 +37,7 @@ export interface AnalyticsConsentChangeDetail {
 
 export { ANALYTICS_CONSENT_POLICY_VERSION };
 export const ANALYTICS_CONSENT_KEY = 'analytics_consent';
+const GOOGLE_ANALYTICS_CHOICE_KEY = 'analytics_google_choice_v1';
 export const ANALYTICS_CONSENT_EVENT = 'analytics-consent-changed';
 export const ANALYTICS_PREFERENCES_OPEN_EVENT =
   'analytics-preferences-open';
@@ -182,6 +183,43 @@ function writeAnalyticsConsent(
   return record;
 }
 
+function hasDeclinedGoogleAnalytics(): boolean {
+  try {
+    const raw = localStorage.getItem(GOOGLE_ANALYTICS_CHOICE_KEY);
+    if (!raw) return false;
+    const choice = JSON.parse(raw) as {
+      state?: unknown;
+      expiresAt?: unknown;
+    };
+    if (
+      choice.state !== 'denied' ||
+      typeof choice.expiresAt !== 'string' ||
+      !Number.isFinite(Date.parse(choice.expiresAt)) ||
+      Date.parse(choice.expiresAt) <= Date.now()
+    ) {
+      localStorage.removeItem(GOOGLE_ANALYTICS_CHOICE_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function rememberGoogleAnalyticsDecline(): void {
+  try {
+    localStorage.setItem(
+      GOOGLE_ANALYTICS_CHOICE_KEY,
+      JSON.stringify({
+        state: 'denied',
+        expiresAt: new Date(Date.now() + CONSENT_LIFETIME_MS).toISOString(),
+      })
+    );
+  } catch {
+    // The choice remains in effect for this page lifetime.
+  }
+}
+
 function dispatchConsentChange(
   state: ConsentValue,
   reason: ConsentChangeReason,
@@ -267,7 +305,16 @@ export function ConsentManager({
     (record: AnalyticsConsentRecord, reason: ConsentChangeReason) => {
       setConsent(record.state);
       setBasis(record.basis);
-      setOpen(false);
+      setOpen(
+        Boolean(
+          analyticsActive &&
+            safeMeasurementId &&
+            collectionMode === 'first-party-analytics' &&
+            record.state === 'granted' &&
+            record.basis === 'first-party-analytics' &&
+            !hasDeclinedGoogleAnalytics()
+        )
+      );
 
       const googleConsentGranted =
         analyticsActive &&
@@ -286,7 +333,7 @@ export function ConsentManager({
         analyticsActive ? record.basis : null
       );
     },
-    [analyticsActive]
+    [analyticsActive, collectionMode, safeMeasurementId]
   );
 
   const activateFallback = useCallback(
@@ -444,6 +491,7 @@ export function ConsentManager({
   }, [activateFallback, consent, readApplicableRecord]);
 
   function choose(value: ConsentValue) {
+    if (value === 'denied') rememberGoogleAnalyticsDecline();
     const record = writeAnalyticsConsent(value, 'consent');
     consentChannelRef.current?.postMessage(record);
     activateRecord(
@@ -459,6 +507,16 @@ export function ConsentManager({
    */
   function grantAnalyticsConsent() {
     choose('granted');
+  }
+
+  function continueWithFirstPartyOnly() {
+    rememberGoogleAnalyticsDecline();
+    const record = writeAnalyticsConsent(
+      'granted',
+      'first-party-analytics'
+    );
+    consentChannelRef.current?.postMessage(record);
+    activateRecord(record, 'user-choice');
   }
 
   const loadAnalytics =
@@ -508,7 +566,7 @@ export function ConsentManager({
           </p>
           <p className="mt-2 text-xs leading-5 text-academic-slate">
             {isRegionalFirstPartyMode
-              ? 'Türkiye için site içi, birinci taraf ve siteler arası takip yapmayan performans ölçümü etkindir. İsterseniz bu ölçümü kapatabilir veya Google Analytics için ayrıca izin verebilirsiniz. Reklam depolaması kullanılmaz.'
+              ? 'Türkiye’de site içi, birinci taraf performans ölçümü kullanılabilir. Google Analytics yalnız ayrıca izin verirseniz yüklenir; izin vermezseniz site içi ölçüm tercihiniz sürer. Reklam depolaması kullanılmaz.'
               : 'Site içi ölçüm ve Google Analytics yalnız izninizle çalışır. Reklam depolaması kullanılmaz.'}{' '}
             Ayrıntılar için{' '}
             <Link
@@ -530,16 +588,25 @@ export function ConsentManager({
               className="rounded-xl border border-academic-border px-4 py-2 text-xs font-bold text-academic-slate transition-colors hover:bg-academic-surface-muted hover:text-academic-ink"
             >
               {isRegionalFirstPartyMode
-                ? 'Site içi analitiği kapat'
+                ? 'Tüm analitiği kapat'
                 : 'İptal'}
             </button>
+            {isRegionalFirstPartyMode ? (
+              <button
+                type="button"
+                onClick={continueWithFirstPartyOnly}
+                className="rounded-xl border border-academic-border px-4 py-2 text-xs font-bold text-academic-slate transition-colors hover:bg-academic-surface-muted hover:text-academic-ink"
+              >
+                Yalnız site içi ölçüm
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={grantAnalyticsConsent}
               className="rounded-xl bg-academic-accent px-4 py-2 text-xs font-bold text-academic-on-accent transition-colors hover:bg-academic-accent-strong"
             >
               {isRegionalFirstPartyMode
-                ? 'Analitiğe izin ver'
+                ? 'Google Analytics’e izin ver'
                 : 'Tamam'}
             </button>
           </div>
