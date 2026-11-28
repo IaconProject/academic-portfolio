@@ -211,7 +211,7 @@ const FIELD_HELP: Record<string, { description: string; example?: string }> = {
   },
   'GA4 Measurement ID': {
     description:
-      'Ziyaretçi izni sonrasında tarayıcıda ölçüm başlatan G- ile başlayan web data stream kimliğidir.',
+      'GA4 web data stream kimliğidir (G-XXXXXXXXXX). Ziyaretçi izni ve analitik ayarı açık olduğunda tarayıcıda ölçüm başlatır; sayısal Property ID’den farklıdır.',
     example: 'G-XXXXXXXXXX',
   },
   'Kural Adı': {
@@ -365,16 +365,28 @@ export const SeoEditor: React.FC<SeoEditorProps> = ({
       : (audit?.score || 0) >= 60
         ? 'text-amber-600'
         : 'text-rose-600';
+  const normalizedMeasurementId = settings.ga4MeasurementId.trim().toUpperCase();
+  const hasValidMeasurementId = /^G-[A-Z0-9]{6,20}$/.test(
+    normalizedMeasurementId
+  );
 
   const saveSettings = async () => {
+    if (settings.ga4MeasurementId.trim() && !hasValidMeasurementId) {
+      toast.error('GA4 Measurement ID G-XXXXXXXXXX biçiminde olmalıdır.');
+      return;
+    }
     setBusy('settings');
     try {
+      const settingsToSave = {
+        ...settings,
+        ga4MeasurementId: normalizedMeasurementId,
+      };
       const saved = await api('/api/admin/seo/settings', {
         method: 'PATCH',
-        body: JSON.stringify(settings),
+        body: JSON.stringify(settingsToSave),
       });
       setSettings(withDefaults(saved));
-      onSave({ ...settings, canonicalUrl: SITE_URL });
+      onSave({ ...settingsToSave, canonicalUrl: SITE_URL });
       toast.success('Site SEO ayarları kaydedildi.');
       await loadAudit();
     } catch (error) {
@@ -1109,10 +1121,26 @@ export const SeoEditor: React.FC<SeoEditorProps> = ({
 
         {tab === 'integrations' && (
           <div className="space-y-6">
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-3">
               <IntegrationCard title="Google Search Console" connected={Boolean(insights?.gsc?.connected)} detail={insights?.gsc?.property || 'Service account bekleniyor'} />
-              <IntegrationCard title="Google Analytics 4" connected={Boolean(insights?.ga4?.connected)} detail={insights?.ga4?.property || 'Property ID bekleniyor'} />
+              <IntegrationCard title="GA4 Rapor API’si" connected={Boolean(insights?.ga4?.connected)} detail={insights?.ga4?.property || 'Sayısal Property ID bekleniyor'} />
+              <IntegrationCard
+                title="GA4 Site Ölçümü"
+                connected={settings.enableAnalytics && hasValidMeasurementId}
+                detail={
+                  !settings.enableAnalytics
+                    ? 'Analitik ayarı kapalı'
+                    : hasValidMeasurementId
+                      ? 'Ziyaretçi izniyle etkin'
+                      : 'Measurement ID eksik veya geçersiz'
+                }
+              />
             </div>
+            {settings.enableAnalytics && !hasValidMeasurementId ? (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                Site içi ziyaretçi analizi açık; ancak geçerli bir GA4 Measurement ID olmadan Google Analytics’e veri gönderilmez. GA4’te web data stream oluşturup G- ile başlayan Measurement ID’yi aşağıya ekleyin.
+              </p>
+            ) : null}
             <div className="grid gap-4 md:grid-cols-3">
               <Metric label="Tıklama" value={insights?.gsc?.totals?.clicks ?? '—'} />
               <Metric label="Gösterim" value={insights?.gsc?.totals?.impressions ?? '—'} />

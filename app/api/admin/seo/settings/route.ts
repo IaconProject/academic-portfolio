@@ -91,7 +91,16 @@ const settingsSchema = z.object({
     .max(255)
     .refine((value) => !/[<>]/.test(value), 'Yalnız doğrulama kodunu girin.')
     .default(''),
-  ga4MeasurementId: z.string().max(40).default(''),
+  ga4MeasurementId: z
+    .string()
+    .trim()
+    .max(40)
+    .transform((value) => value.toUpperCase())
+    .refine(
+      (value) => value === '' || /^G-[A-Z0-9]{6,20}$/.test(value),
+      'GA4 Measurement ID G- ile başlamalı ve geçerli biçimde olmalıdır.'
+    )
+    .default(''),
   gscProperty: z.string().max(255).default(''),
   ga4PropertyId: z.string().max(80).default(''),
   enableAnalytics: z.boolean().default(false),

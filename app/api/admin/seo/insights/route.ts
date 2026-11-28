@@ -45,7 +45,10 @@ async function loadInsights(days: number) {
   const asDate = (value: Date) => value.toISOString().slice(0, 10);
   const auth = new google.auth.GoogleAuth({
     credentials: creds,
-    scopes: ['https://www.googleapis.com/auth/webmasters.readonly'],
+    scopes: [
+      'https://www.googleapis.com/auth/webmasters.readonly',
+      'https://www.googleapis.com/auth/analytics.readonly',
+    ],
   });
 
   let gsc: Record<string, unknown> = {
