@@ -30,6 +30,15 @@ import {
   removeSessionItem,
   writeSessionItem,
 } from '@/lib/admin-session-storage';
+import {
+  coverFrame,
+  EYE_ANCHOR,
+  gazeFrame,
+  gazeTowards,
+  JUMP_FRAMES,
+  type CoverClip,
+  type Gaze,
+} from '@/lib/login-character';
 
 type LoginStep =
   | 'credentials'
@@ -39,7 +48,7 @@ type LoginStep =
   | 'reset-verify'
   | 'complete';
 
-type CharacterMode = 'idle' | 'pointer' | 'typing' | 'privacy';
+type CharacterMode = 'pointer' | 'typing' | 'privacy';
 
 function friendlyAuthError(message?: string) {
   const value = (message || '').toLowerCase();
@@ -354,6 +363,7 @@ export default function AdminLoginPage() {
   async function startOver() {
     if (supabase) await supabase.auth.signOut({ scope: 'local' });
     setStep('credentials');
+    setActiveField(null);
     setPassword('');
     setCode('');
     setFactorId('');
@@ -375,7 +385,7 @@ export default function AdminLoginPage() {
 
   const characterMode: CharacterMode =
     step !== 'credentials'
-      ? 'idle'
+      ? 'pointer'
       : activeField === 'password'
         ? 'privacy'
         : activeField === 'email'
@@ -752,130 +762,12 @@ const FRAME_W = 270;
 const FRAME_H = 480;
 const COLS = 6;
 const FRAMES_PER_SHEET = 60;
-const TOTAL_FRAMES = 240;
+const SHEET_COUNT = 4;
 
-// === Sprite frame haritası (0-indexed) ===
-// Görsel analiz sonucu belirlenen gerçek frame içerikleri:
-//   0..29   (1..30)   → Öne/Idle, hafif gülümseme, gözler merkezde
-//   30..90  (31..91)  → SOLA net bakış, ağız nötr
-//   91..104 (92..105) → SOLA bakış, ağız açık (üzüntülü)
-//   105..149(106..150)→ Öne, kaşları çatık (frowny)
-//   150..179(151..180)→ Eller yukarı çıkıyor (peekaboo raise)
-//   180..199(181..200)→ Eller gözleri tam kapalı tutuyor
-//   200..209(201..210)→ Eller iniyor (peekaboo lower)
-//   210..224(211..225)→ Gözler açılıyor, nötr
-//   225..239(226..240)→ Geniş gülümseme (celebrate)
-//
-// Sprite'ta "sağ bakış" frame'i YOK. Bu yüzden sağa bakış için
-// sol frame'ler canvas yatay çevirme (scaleX=-1) ile aynalanır.
-// Sprite'ta "yukarı/aşağı bakış" frame'i de yok; bunun yerine gövde
-// dikey öteleme + hafif döndürme (tilt) ile yukarı/aşağı bakış
-// hissi yaratılır.
-
-// Frame aralık sabitleri
-const IDLE_FRAME = 13; // 0-indexed: yumuşak gülümseme + öne bakış
-const LEFT_GAZE_START = 30;
-const LEFT_GAZE_END = 90; // en belirgin sol bakışın sonu
-const HANDS_RAISE_START = 150;
-const HANDS_COVERED = 180;
-const HANDS_RAISE_END = 179; // tam kapalıdan bir önceki
-const HANDS_LOWER_START = 200;
-const HANDS_LOWER_END = 209;
-const EYES_OPEN = 211;
-
-// Privacy modu için ardışık frame dizileri
-const RAISE_FRAMES = Array.from(
-  { length: HANDS_RAISE_END - HANDS_RAISE_START + 1 },
-  (_, i) => HANDS_RAISE_START + i
-);
-const LOWER_FRAMES = Array.from(
-  { length: HANDS_LOWER_END - HANDS_LOWER_START + 1 },
-  (_, i) => HANDS_LOWER_START + i
-);
-
-// Göz bakış sonucu: çerçeve + aynalama bilgisi
-type GazePose = {
-  frame: number;
-  mirrored: boolean;
-};
-
-// İmlecin x, y koordinatına göre bakış yönünü hesapla.
-// x: 0 (sol) → 1 (sağ), y: 0 (üst) → 1 (alt)
-// Sprite sadece sol/öne bakışa sahip; sağ için aynalama kullanılır.
-function gazeFrame(x: number, y: number): GazePose {
-  const px = Math.min(Math.max(x, 0), 1);
-  const py = Math.min(Math.max(y, 0), 1);
-
-  const centerWidth = 0.18; // tam ortada kabul edilen ölü bölge
-  const leftEdge = 0.5 - centerWidth / 2;
-  const rightEdge = 0.5 + centerWidth / 2;
-
-  // Y koordinatına göre dikey bakış seti:
-  //   y < 0.35  → yukarı (yukarı çekilmiş gözlü setler)
-  //   y > 0.65  → aşağı (daha aşağı kaymış gözlü setler)
-  // Aksi halde orta.
-  let verticalOffset = 0; // sol gaze aralığında ne kadar kaydırılacak
-  if (py < 0.35) {
-    verticalOffset = -12; // yukarı → aralığın başına doğru
-  } else if (py > 0.65) {
-    verticalOffset = 12; // aşağı → aralığın sonuna doğru (ağız açık, üzgün)
-  }
-
-  if (px < leftEdge) {
-    // SOLA bakış
-    const t = px / leftEdge; // 0..1
-    // Sol bakış aralığında y'ye göre konum seç
-    // Üst yarı: 30..65 (nötr ağız), alt yarı: 65..104 (ağız açık)
-    const leftRange = LEFT_GAZE_END - LEFT_GAZE_START; // 60
-    const base = LEFT_GAZE_START + t * leftRange;
-    const f = Math.round(Math.min(LEFT_GAZE_END, Math.max(LEFT_GAZE_START, base + verticalOffset)));
-    return { frame: f, mirrored: false };
-  } else if (px > rightEdge) {
-    // SAĞA bakış → sol frame'leri aynala
-    const t = (px - rightEdge) / (1 - rightEdge); // 0..1
-    const leftRange = LEFT_GAZE_END - LEFT_GAZE_START;
-    const base = LEFT_GAZE_START + t * leftRange;
-    const f = Math.round(Math.min(LEFT_GAZE_END, Math.max(LEFT_GAZE_START, base + verticalOffset)));
-    return { frame: f, mirrored: true };
-  } else {
-    // MERKEZ/ÖNE bakış
-    // Y'ye göre hafif öne-üst veya öne-alt frame'ler arasında geçiş yap
-    if (py < 0.35) {
-      return { frame: IDLE_FRAME, mirrored: false };
-    } else if (py > 0.65) {
-      // Öne hafif üzgün (ağız açık ama bakış merkezde)
-      return { frame: 99, mirrored: false };
-    }
-    return { frame: IDLE_FRAME, mirrored: false };
-  }
-}
-
-function targetPoseForMode(
-  mode: CharacterMode,
-  emailLength: number
-): { frame: number; mirrored: boolean } {
-  if (mode === 'privacy') {
-    return { frame: HANDS_COVERED, mirrored: false };
-  }
-  if (mode === 'typing') {
-    // Yazarken: yazılan karakter sayısına göre sol→öne doğru hafif bakış
-    // 0..4 karakter → sola, 5..15 → öne, 16+ → öne hafif sağa (aynalamasız)
-    const p = Math.min(emailLength, 24) / 24;
-    if (p < 0.25) {
-      const t = p / 0.25;
-      return {
-        frame: Math.round(LEFT_GAZE_START + t * 25),
-        mirrored: false,
-      };
-    }
-    return { frame: IDLE_FRAME, mirrored: false };
-  }
-  if (mode === 'idle') {
-    return { frame: IDLE_FRAME, mirrored: false };
-  }
-  // pointer modu default - sonraki adımda imleç pozisyonuyla güncellenecek
-  return { frame: IDLE_FRAME, mirrored: false };
-}
+const GAZE_SMOOTHING_MS = 70;
+const POSE_FADE_MS = 110;
+const COVER_RAISE_MS = 420;
+const COVER_LOWER_MS = 300;
 
 function CharacterFrames({
   mode,
@@ -884,70 +776,125 @@ function CharacterFrames({
   mode: CharacterMode;
   emailLength: number;
 }) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const characterRef = useRef<HTMLDivElement>(null);
+  const modeRef = useRef(mode);
+  // Karakterin baktığı nokta (viewport pikseli); null ise karşıya bakar.
+  const focusPointRef = useRef<{ x: number; y: number } | null>(null);
 
-  // Davranış durumu
-  const behaviorRef = useRef({ mode, emailLength });
+  useEffect(() => {
+    modeRef.current = mode;
+    if (mode !== 'typing') return;
 
-  // Hedef ve güncel değerler (her biri ayrı ref ile yumuşatılır)
-  const targetFrameRef = useRef(IDLE_FRAME);
-  const currentFrameRef = useRef(IDLE_FRAME);
-  const targetMirroredRef = useRef(false);
-  const currentMirroredRef = useRef(false);
-  // İmleç pozisyonu (smooth)
-  const targetPointerRef = useRef({ x: 0.5, y: 0.5 });
-  const smoothPointerRef = useRef({ x: 0.5, y: 0.5 });
+    // E-posta yazılırken imleç hareket edene kadar metnin ucuna bak.
+    const field = document.activeElement;
+    if (!(field instanceof HTMLInputElement)) return;
+    const rect = field.getBoundingClientRect();
+    const padding = 48;
+    focusPointRef.current = {
+      x:
+        rect.left +
+        padding +
+        Math.min(emailLength * 8.5, rect.width - padding * 2),
+      y: rect.top + rect.height / 2,
+    };
+  }, [emailLength, mode]);
 
-  // Privacy animasyon durumu
-  const privacyAnimRef = useRef<{
-    active: boolean;
-    phase: 'raise' | 'cover' | 'lower' | 'none';
-    start: number;
-    fromFrame: number;
-  }>({ active: false, phase: 'none', start: 0, fromFrame: IDLE_FRAME });
+  useEffect(() => {
+    const followPointer = (event: PointerEvent) => {
+      focusPointRef.current = { x: event.clientX, y: event.clientY };
+    };
+    const lookAhead = () => {
+      focusPointRef.current = null;
+    };
 
-  const rafRef = useRef<number>(0);
-  const sheetsRef = useRef<HTMLImageElement[]>([]);
-  const lastDrawnFrameRef = useRef<number>(-1);
-  const lastDrawnMirrorRef = useRef<boolean>(false);
+    const root = document.documentElement;
+    window.addEventListener('pointermove', followPointer, { passive: true });
+    window.addEventListener('pointerdown', followPointer, { passive: true });
+    root.addEventListener('mouseleave', lookAhead);
+    return () => {
+      window.removeEventListener('pointermove', followPointer);
+      window.removeEventListener('pointerdown', followPointer);
+      root.removeEventListener('mouseleave', lookAhead);
+    };
+  }, []);
 
-  const drawFrame = useCallback(
-    (frameIndex: number, mirrored: boolean) => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+  useEffect(() => {
+    const stage = stageRef.current;
+    const body = bodyRef.current;
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!stage || !body || !canvas || !ctx) return;
 
-      const f = Math.min(
-        TOTAL_FRAMES - 1,
-        Math.max(0, Math.round(frameIndex))
-      );
-      const sheetIdx = Math.floor(f / FRAMES_PER_SHEET);
-      const localIdx = f % FRAMES_PER_SHEET;
-      const col = localIdx % COLS;
-      const row = Math.floor(localIdx / COLS);
+    let disposed = false;
+    const sheets: (HTMLImageElement | undefined)[] = [];
 
-      const sheet = sheetsRef.current[sheetIdx];
-      if (!sheet || !sheet.complete || sheet.naturalWidth === 0) {
-        return;
+    const loadImage = async (src: string) => {
+      const image = new window.Image();
+      image.src = src;
+      await image.decode();
+      return image;
+    };
+
+    // Sheet'ler inene kadar sahne boş kalmasın.
+    void loadImage('/media/character/idle.webp')
+      .then((poster) => {
+        if (!disposed && shownFrame < 0) ctx.drawImage(poster, 0, 0);
+      })
+      .catch(() => undefined);
+    for (let i = 0; i < SHEET_COUNT; i++) {
+      void loadImage(`/media/character/sheet_${i}.webp`)
+        .then((sheet) => {
+          sheets[i] = sheet;
+        })
+        .catch(() => undefined);
+    }
+
+    // Videoda birbirini izlemeyen iki poz arasında, ekrandaki son görüntüden
+    // yeni kareye kısa bir erime yapılır.
+    const previousPose = document.createElement('canvas');
+    previousPose.width = FRAME_W;
+    previousPose.height = FRAME_H;
+    const previousCtx = previousPose.getContext('2d');
+
+    let shownFrame = -1;
+    let fadeStart = 0;
+    let isFading = false;
+
+    const draw = (frame: number, now: number) => {
+      const sheet = sheets[Math.floor(frame / FRAMES_PER_SHEET)];
+      if (!sheet) return;
+      if (frame === shownFrame && !isFading) return;
+
+      if (
+        previousCtx &&
+        shownFrame >= 0 &&
+        Math.abs(frame - shownFrame) > JUMP_FRAMES
+      ) {
+        previousCtx.clearRect(0, 0, FRAME_W, FRAME_H);
+        previousCtx.drawImage(canvas, 0, 0);
+        fadeStart = now;
+        isFading = true;
       }
+      shownFrame = frame;
 
-      const mirrorChanged = lastDrawnMirrorRef.current !== mirrored;
-      const frameChanged = lastDrawnFrameRef.current !== f;
-      if (!mirrorChanged && !frameChanged) return;
+      const fade = isFading ? Math.min(1, (now - fadeStart) / POSE_FADE_MS) : 1;
+      isFading = fade < 1;
 
-      ctx.save();
+      const index = frame % FRAMES_PER_SHEET;
       ctx.clearRect(0, 0, FRAME_W, FRAME_H);
-      if (mirrored) {
-        // Yatay aynalama: önce sağa flip et, sonra FRAME_W kadar sola ötele
-        ctx.translate(FRAME_W, 0);
-        ctx.scale(-1, 1);
+      if (isFading) {
+        ctx.globalAlpha = 1 - fade;
+        ctx.drawImage(previousPose, 0, 0);
+        // Saydam kenarlarda toplam opaklık sabit kalsın.
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = fade;
       }
       ctx.drawImage(
         sheet,
-        col * FRAME_W,
-        row * FRAME_H,
+        (index % COLS) * FRAME_W,
+        Math.floor(index / COLS) * FRAME_H,
         FRAME_W,
         FRAME_H,
         0,
@@ -955,211 +902,81 @@ function CharacterFrames({
         FRAME_W,
         FRAME_H
       );
-      ctx.restore();
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    };
 
-      lastDrawnFrameRef.current = f;
-      lastDrawnMirrorRef.current = mirrored;
-    },
-    []
-  );
-
-  // Sprite sheet'leri yükle
-  useEffect(() => {
-    const sheets: HTMLImageElement[] = [];
-    for (let i = 0; i < 4; i++) {
-      const img = new window.Image();
-      img.src = `/media/character/sheet_${i}.webp`;
-      img.onload = () => {
-        // İlk yüklenen sheet'lerden birinde idle/privacy frame varsa çiz
-        if (i === 0 || i === 2) {
-          drawFrame(currentFrameRef.current, currentMirroredRef.current);
-        }
-      };
-      sheets.push(img);
-    }
-    sheetsRef.current = sheets;
-  }, [drawFrame]);
-
-  // 60fps ana render döngüsü
-  useEffect(() => {
-    const PRIVACY_RAISE_MS = 720; // 30 frame × 24ms
-    const PRIVACY_LOWER_MS = 360; // 10 frame × 36ms
+    const gaze: Gaze = { x: 0, y: 0 };
+    let cover = 0;
+    let coverClip: CoverClip = 'raise';
+    let lastTick = performance.now();
+    let rafId = 0;
 
     const tick = (now: number) => {
-      const behavior = behaviorRef.current;
+      const elapsed = Math.max(0, now - lastTick);
+      lastTick = now;
 
-      // === İmleç yumuşatma (her frame'de hedefe yaklaş) ===
-      smoothPointerRef.current.x +=
-        (targetPointerRef.current.x - smoothPointerRef.current.x) * 0.22;
-      smoothPointerRef.current.y +=
-        (targetPointerRef.current.y - smoothPointerRef.current.y) * 0.22;
-
-      // === Privacy animasyonu ===
-      const priv = privacyAnimRef.current;
-      let privacyActive = false;
-      if (priv.active && priv.phase !== 'none') {
-        const elapsed = now - priv.start;
-        if (priv.phase === 'raise') {
-          // Raise: HANDS_RAISE_START..HANDS_RAISE_END, 720ms'de
-          const frames = RAISE_FRAMES;
-          const idx = Math.min(
-            frames.length - 1,
-            Math.floor((elapsed / PRIVACY_RAISE_MS) * frames.length)
-          );
-          targetFrameRef.current = frames[idx];
-          if (elapsed >= PRIVACY_RAISE_MS) {
-            priv.phase = 'cover';
-            priv.start = now;
-            targetFrameRef.current = HANDS_COVERED;
-          }
-          privacyActive = true;
-        } else if (priv.phase === 'cover') {
-          targetFrameRef.current = HANDS_COVERED;
-          if (behavior.mode !== 'privacy') {
-            priv.phase = 'lower';
-            priv.start = now;
-          }
-          privacyActive = true;
-        } else if (priv.phase === 'lower') {
-          const frames = LOWER_FRAMES;
-          const idx = Math.min(
-            frames.length - 1,
-            Math.floor((elapsed / PRIVACY_LOWER_MS) * frames.length)
-          );
-          targetFrameRef.current = frames[idx];
-          if (elapsed >= PRIVACY_LOWER_MS) {
-            priv.phase = 'none';
-            priv.active = false;
-            targetFrameRef.current = EYES_OPEN;
-          }
-          privacyActive = true;
-        }
-      }
-
-      // === Hedef frame'i güncelle ===
-      if (!privacyActive && behavior.mode === 'pointer') {
-        const pose = gazeFrame(
-          smoothPointerRef.current.x,
-          smoothPointerRef.current.y
+      const isPrivate = modeRef.current === 'privacy';
+      const focusPoint = focusPointRef.current;
+      let target: Gaze = { x: 0, y: 0 };
+      if (!isPrivate && focusPoint) {
+        // Kart yüksekliği adımlara göre değiştiği için gözlerin yeri her
+        // karede okunur; sahne gövde salınımından etkilenmez.
+        const rect = stage.getBoundingClientRect();
+        target = gazeTowards(
+          focusPoint,
+          {
+            x: rect.left + rect.width * EYE_ANCHOR.x,
+            y: rect.top + rect.height * EYE_ANCHOR.y,
+          },
+          window.innerWidth
         );
-        targetFrameRef.current = pose.frame;
-        targetMirroredRef.current = pose.mirrored;
-      } else if (!privacyActive && behavior.mode === 'typing') {
-        // Typing modunda imleç takibi YOK, sadece yumuşak ileri-geri
-        const p = Math.min(behavior.emailLength, 24) / 24;
-        const idleFrame = p < 0.25
-          ? Math.round(LEFT_GAZE_START + (p / 0.25) * 25)
-          : IDLE_FRAME;
-        targetFrameRef.current = idleFrame;
-        targetMirroredRef.current = false;
-      } else if (!privacyActive) {
-        // idle modu: hedef zaten ayarlandı
-        const pose = targetPoseForMode(behavior.mode, behavior.emailLength);
-        targetFrameRef.current = pose.frame;
-        targetMirroredRef.current = pose.mirrored;
       }
 
-      // === Yumuşak enterpolasyon (spring) ===
-      // Frame lerp
-      const frameDelta = targetFrameRef.current - currentFrameRef.current;
-      if (Math.abs(frameDelta) > 0.05) {
-        currentFrameRef.current += frameDelta * 0.22;
-      } else {
-        currentFrameRef.current = targetFrameRef.current;
-      }
+      // Süreye bağlı yumuşatma: 60 Hz ve 120 Hz ekranda aynı hız.
+      const ease = 1 - Math.exp(-elapsed / GAZE_SMOOTHING_MS);
+      gaze.x += (target.x - gaze.x) * ease;
+      gaze.y += (target.y - gaze.y) * ease;
 
-      // Mirror hedefine doğru yumuşak geçiş (mirror bool'unu lerp edemeyiz,
-      // doğrudan hedefe atıyoruz ama yalnızca değiştiğinde)
-      const mirrorChanged = currentMirroredRef.current !== targetMirroredRef.current;
-      if (mirrorChanged) {
-        currentMirroredRef.current = targetMirroredRef.current;
-      }
+      cover = isPrivate
+        ? Math.min(1, cover + elapsed / COVER_RAISE_MS)
+        : Math.max(0, cover - elapsed / COVER_LOWER_MS);
+      if (cover === 0) coverClip = 'raise';
+      else if (cover === 1) coverClip = 'lower';
 
-      // === Gövde dönüşümü ===
-      // x, y düzleminden bedenin hafifçe kayması + dönmesi
-      if (characterRef.current) {
-        const sx = smoothPointerRef.current.x;
-        const sy = smoothPointerRef.current.y;
-        // Yumuşak geçiş için hedef değerleri
-        const targetDx = (sx - 0.5) * 16; // px
-        const targetDy = (sy - 0.5) * 10; // px (aşağı/yukarı takip)
-        const targetRot = (sx - 0.5) * 1.6 + (sy - 0.5) * 0.8; // derece
-        characterRef.current.style.transform = `translate3d(${targetDx}px, ${targetDy}px, 0) rotate(${targetRot}deg)`;
-      }
+      draw(
+        cover > 0 ? coverFrame(coverClip, cover) : gazeFrame(gaze, shownFrame),
+        now
+      );
+      body.style.transform = `translate3d(${gaze.x * 8}px, ${gaze.y * 4}px, 0) rotate(${gaze.x * 1.2}deg)`;
 
-      drawFrame(currentFrameRef.current, currentMirroredRef.current);
-
-      rafRef.current = requestAnimationFrame(tick);
+      rafId = requestAnimationFrame(tick);
     };
 
-    rafRef.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafRef.current);
-  }, [drawFrame]);
-
-  // Mode değişimlerinde davranış güncelle ve privacy animasyonunu tetikle
-  useEffect(() => {
-    const prev = behaviorRef.current;
-    behaviorRef.current = { mode, emailLength };
-
-    if (mode === 'privacy' && prev.mode !== 'privacy') {
-      // Privacy'ye giriş: elleri kaldır
-      privacyAnimRef.current = {
-        active: true,
-        phase: 'raise',
-        start: performance.now(),
-        fromFrame: currentFrameRef.current,
-      };
-    } else if (mode !== 'privacy' && prev.mode === 'privacy') {
-      // Privacy'den çıkış: elleri indir
-      privacyAnimRef.current = {
-        active: true,
-        phase: 'lower',
-        start: performance.now(),
-        fromFrame: HANDS_COVERED,
-      };
-    } else {
-      // Diğer mod değişimlerinde sadece hedefi güncelle
-      const pose = targetPoseForMode(mode, emailLength);
-      targetFrameRef.current = pose.frame;
-      targetMirroredRef.current = pose.mirrored;
-    }
-  }, [emailLength, mode]);
-
-  // İmleç takibi
-  useEffect(() => {
-    const handlePointerMove = (event: PointerEvent) => {
-      const x = event.clientX / window.innerWidth;
-      const y = event.clientY / window.innerHeight;
-      targetPointerRef.current = { x, y };
-    };
-
-    document.addEventListener('pointermove', handlePointerMove, {
-      passive: true,
-    });
+    rafId = requestAnimationFrame(tick);
     return () => {
-      document.removeEventListener('pointermove', handlePointerMove);
+      disposed = true;
+      cancelAnimationFrame(rafId);
     };
   }, []);
 
   return (
-    <div
-      ref={characterRef}
-      className="will-change-transform"
-      style={{
-        transition: 'none',
-        transformOrigin: '50% 100%',
-      }}
-    >
-      <canvas
-        ref={canvasRef}
-        width={FRAME_W}
-        height={FRAME_H}
-        className="h-[14rem] w-auto max-w-none sm:h-[17rem] lg:h-[20rem]"
-      />
+    <div ref={stageRef}>
+      <div
+        ref={bodyRef}
+        className="will-change-transform"
+        style={{ transformOrigin: '50% 100%' }}
+      >
+        <canvas
+          ref={canvasRef}
+          width={FRAME_W}
+          height={FRAME_H}
+          className="h-[14rem] w-auto max-w-none sm:h-[17rem] lg:h-[20rem]"
+        />
+      </div>
     </div>
   );
 }
-
 
 function MfaCodeForm({
   code,
