@@ -95,15 +95,22 @@ export default async function PrivacyPage() {
               siteler arası takip yapmayan ve site performansı ile hedef kitle
               ölçümüyle sınırlı Analytics v2 çalışır. Bu bölgesel uygulama,
               KVKK Çerez Uygulamaları Hakkında Rehberindeki birinci taraf
-              analitik yaklaşımıyla sınırlandırılmıştır. Google Analytics bu
-              kapsamda otomatik olarak yüklenmez.
+              analitik yaklaşımıyla sınırlandırılmıştır. Türkiye dışındaki veya
+              ülkesi güvenilir biçimde belirlenemeyen ziyaretlerde de Analytics
+              v2 ziyaretle birlikte başlar ve ekranda bir bilgilendirme
+              gösterilir.
             </p>
             <p>
-              Türkiye dışındaki ziyaretlerde site içi Analytics v2 ve Google
-              Analytics varsayılan olarak kapalıdır; yalnız açık analitik izni
-              sonrasında etkinleşir. Ülke güvenilir biçimde belirlenemezse de
-              aynı güvenli varsayılan uygulanır. Reklam depolaması hiçbir
-              bölgede açılmaz.
+              Ziyaret istatistikleri için ayrıca Google Analytics 4 kullanılır.
+              Google Analytics tüm bölgelerde, ayrı bir onay beklenmeden
+              siteyle birlikte yüklenir ve tarayıcıya adı “_ga” ile başlayan
+              çerezler yazar. Ziyaret edilen sayfanın adresi ve başlığı,
+              yönlendiren sayfa, sayfadaki kaydırma, dış bağlantı ve dosya
+              indirme etkileşimleri, yaklaşık konum ile cihaz ve tarayıcı
+              bilgisi Google’ın sunucularına aktarılır. Reklam depolaması ve
+              reklam kişiselleştirmesi hiçbir bölgede açılmaz; yönetim
+              sayfaları ölçülmez. Ölçüm reddedildiğinde Google Analytics
+              durdurulur ve bu çerezler silinir.
             </p>
             <p>
               Site içi ölçüm; ziyaret edilen canonical sayfa yolu ve başlığı,

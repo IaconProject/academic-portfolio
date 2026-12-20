@@ -99,7 +99,13 @@ GA4 yalnız üç koşul birlikte sağlandığında yüklenir:
 
 1. SEO panelinde geçerli Measurement ID vardır.
 2. Analitik etkinleştirilmiştir.
-3. Ziyaretçi analitik izni vermiştir.
+3. Ziyaretçi ölçümü reddetmemiştir. GA4, Türkiye dahil her bölgede onay
+   beklemeden başlar.
+
+İlk sayfa görüntülemesini `config` komutu, sonraki istemci tarafı geçişleri
+GA4’ün gelişmiş ölçümü gönderir. Bunun için GA4 web veri akışında “Tarayıcı
+geçmişi olaylarına dayalı sayfa değişiklikleri” seçeneği açık kalmalıdır; elle
+`page_view` göndermek her geçişi çift saydırır.
 
 Site içi ziyaret ölçümü de aynı izne bağlıdır. Admin rotaları ölçümlenmez.
 Kullanıcı “Çerez tercihleri” düğmesiyle kararını sonradan değiştirebilir.

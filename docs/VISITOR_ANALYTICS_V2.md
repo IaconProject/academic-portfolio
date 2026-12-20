@@ -175,7 +175,8 @@ manuel çalıştırır. Veritabanı fonksiyonları yalnız `service_role` taraf�
 - Consent geri çekilince visitor/session/tab kimlikleri ve offline kuyruk
   temizlenir.
 - Consent değişiklikleri `storage` ve `BroadcastChannel` ile diğer sekmelere
-  yayılır; GA4 scripti admin rotalarında veya izin yokken yüklenmez.
+  yayılır; GA4 scripti admin rotalarında veya ölçüm
+  reddedildiğinde yüklenmez, yüklenmişse durdurulur.
 - Production `/tmp` veri deposu kullanılmaz.
 - Rate-limit anahtarları en fazla 48 saat tutulur ve RPC trafiği sırasında
   sınırlı gruplar halinde temizlenir; trafik olmasa da günlük bakım aynı

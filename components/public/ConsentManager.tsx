@@ -9,6 +9,13 @@ import {
   AnalyticsAuthorizationBasis,
   AnalyticsCollectionMode,
 } from '@/lib/analytics-consent-policy';
+import {
+  clearGoogleAnalyticsCookies,
+  ensureGtag,
+  googlePageLocation,
+  normalizeMeasurementId,
+  setGoogleAnalyticsDisabled,
+} from '@/lib/google-analytics';
 
 export type ConsentValue = 'granted' | 'denied';
 export type ConsentChangeReason =
@@ -51,7 +58,6 @@ export const ANALYTICS_STORAGE_KEYS = {
 } as const;
 
 const CONSENT_LIFETIME_MS = 180 * 24 * 60 * 60 * 1000;
-const GA_MEASUREMENT_ID_PATTERN = /^G-[A-Z0-9]{6,20}$/;
 const CONSENT_BROADCAST_CHANNEL = 'analytics-consent-v2';
 let volatileConsent: AnalyticsConsentRecord | null = null;
 
@@ -199,16 +205,6 @@ function dispatchConsentChange(
   );
 }
 
-function ensureGtag(): NonNullable<Window['gtag']> {
-  window.dataLayer = window.dataLayer || [];
-  if (!window.gtag) {
-    window.gtag = function gtag(...args: unknown[]) {
-      window.dataLayer?.push(args);
-    };
-  }
-  return window.gtag;
-}
-
 function applyGoogleConsent(value: ConsentValue): void {
   ensureGtag()('consent', 'update', {
     analytics_storage: value,
@@ -221,11 +217,6 @@ function applyGoogleConsent(value: ConsentValue): void {
 function resetGoogleAnalyticsRuntime(): void {
   window.__analyticsGaReady = false;
   window.__analyticsPendingGaPageViews = [];
-}
-
-function normalizeMeasurementId(value?: string): string | null {
-  const candidate = value?.trim().toUpperCase() || '';
-  return GA_MEASUREMENT_ID_PATTERN.test(candidate) ? candidate : null;
 }
 
 function recordAppliesToMode(
@@ -250,11 +241,9 @@ export function ConsentManager({
 }) {
   const pathname = usePathname();
   const [consent, setConsent] = useState<ConsentValue | null>(null);
-  const [basis, setBasis] = useState<AnalyticsAuthorizationBasis | null>(
-    null
-  );
   const [open, setOpen] = useState(false);
   const consentChannelRef = useRef<BroadcastChannel | null>(null);
+  const configuredMeasurementIdRef = useRef<string | null>(null);
   const safeMeasurementId = useMemo(
     () => normalizeMeasurementId(measurementId),
     [measurementId]
@@ -266,19 +255,19 @@ export function ConsentManager({
   const activateRecord = useCallback(
     (record: AnalyticsConsentRecord, reason: ConsentChangeReason) => {
       setConsent(record.state);
-      setBasis(record.basis);
       setOpen(false);
 
+      // Site sahibinin kararı: GA4, Türkiye dahil her bölgede dahili ölçümle
+      // birlikte başlar; yalnız açık bir ret onu durdurur.
       const googleConsentGranted =
-        analyticsActive &&
-        record.state === 'granted' &&
-        record.basis === 'consent';
+        analyticsActive && record.state === 'granted';
       applyGoogleConsent(googleConsentGranted ? 'granted' : 'denied');
 
       if (record.state === 'denied' || !analyticsActive) {
         clearAnalyticsClientState();
       }
       if (!googleConsentGranted) resetGoogleAnalyticsRuntime();
+      if (record.state === 'denied') clearGoogleAnalyticsCookies();
 
       dispatchConsentChange(
         analyticsActive ? record.state : 'denied',
@@ -322,7 +311,6 @@ export function ConsentManager({
       }
 
       setConsent(null);
-      setBasis(null);
       setOpen(false);
       applyGoogleConsent('denied');
       clearAnalyticsClientState();
@@ -464,24 +452,35 @@ export function ConsentManager({
   const loadAnalytics =
     analyticsActive &&
     Boolean(safeMeasurementId) &&
-    consent === 'granted' &&
-    basis === 'consent';
+    consent === 'granted';
 
+  useEffect(() => {
+    if (!safeMeasurementId) return;
+    setGoogleAnalyticsDisabled(safeMeasurementId, !loadAnalytics);
+  }, [loadAnalytics, safeMeasurementId]);
+
+  /**
+   * GA4 counts page views on its own: `config` reports the page the tag loads
+   * on, and the property's enhanced measurement reports every later
+   * client-side navigation. Sending page_view by hand as well would count each
+   * navigation twice, so `__analyticsGaReady` deliberately stays false and the
+   * tracker's manual queue is never replayed.
+   */
   function initializeGoogleAnalytics() {
-    if (!loadAnalytics || !safeMeasurementId) return;
+    if (
+      !loadAnalytics ||
+      !safeMeasurementId ||
+      configuredMeasurementIdRef.current === safeMeasurementId
+    ) {
+      return;
+    }
+    configuredMeasurementIdRef.current = safeMeasurementId;
 
     const gtag = ensureGtag();
     gtag('js', new Date());
     gtag('config', safeMeasurementId, {
       anonymize_ip: true,
-      send_page_view: false,
-    });
-    window.__analyticsGaReady = true;
-
-    const pending = window.__analyticsPendingGaPageViews || [];
-    window.__analyticsPendingGaPageViews = [];
-    pending.forEach(({ eventId: _eventId, ...pageView }) => {
-      gtag('event', 'page_view', pageView);
+      page_location: googlePageLocation(window.location.href),
     });
   }
 
@@ -508,8 +507,8 @@ export function ConsentManager({
           </p>
           <p className="mt-2 text-xs leading-5 text-academic-slate">
             {isRegionalFirstPartyMode
-              ? 'Türkiye için site içi, birinci taraf ve siteler arası takip yapmayan performans ölçümü etkindir. İsterseniz bu ölçümü kapatabilir veya Google Analytics için ayrıca izin verebilirsiniz. Reklam depolaması kullanılmaz.'
-              : 'Site içi ölçüm ve Google Analytics yalnız izninizle çalışır. Reklam depolaması kullanılmaz.'}{' '}
+              ? 'Site içi performans ölçümü ve Google Analytics etkindir. İsterseniz ikisini birden kapatabilirsiniz. Reklam depolaması kullanılmaz.'
+              : 'Site içi performans ölçümü ve Google Analytics etkindir. Reklam depolaması kullanılmaz.'}{' '}
             Ayrıntılar için{' '}
             <Link
               href="/gizlilik"
@@ -530,7 +529,7 @@ export function ConsentManager({
               className="rounded-xl border border-academic-border px-4 py-2 text-xs font-bold text-academic-slate transition-colors hover:bg-academic-surface-muted hover:text-academic-ink"
             >
               {isRegionalFirstPartyMode
-                ? 'Site içi analitiği kapat'
+                ? 'Analitiği kapat'
                 : 'İptal'}
             </button>
             <button

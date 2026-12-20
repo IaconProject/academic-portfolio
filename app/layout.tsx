@@ -5,6 +5,7 @@ import {
   PublicExperience,
   publicThemeBootScript,
 } from '@/components/public/PublicExperience';
+import { normalizeSeoSettings } from '@/lib/seo';
 import { getSeoExperienceData } from '@/lib/seo-repository';
 import { buildSeoMetadata } from '@/lib/seo-metadata';
 import './globals.css';
@@ -85,7 +86,9 @@ export default async function RootLayout({
           }}
         />
         <AnalyticsRuntime
-          measurementId={data.seoSettings.ga4MeasurementId}
+          measurementId={
+            normalizeSeoSettings(data.seoSettings).ga4MeasurementId
+          }
         />
         <PublicExperience
           settings={data.tabBarSettings}
