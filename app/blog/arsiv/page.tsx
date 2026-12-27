@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { BlogArchiveView } from '@/components/blog/BlogArchiveView';
 import { BlogJsonLd } from '@/components/blog/BlogJsonLd';
+import { SERIES_ILLUSTRATION } from '@/lib/blog/illustrations';
 import {
   getBlogArchive,
   getBlogChrome,
@@ -87,9 +88,11 @@ export default async function BlogArchivePage({ searchParams }: PageProps) {
       <BlogArchiveView
         result={result}
         pathname={PATH}
-        eyebrow="Bilgi kütüphanesi"
+        variant="archive"
         title="Yazı arşivi"
         description={description}
+        illustration={SERIES_ILLUSTRATION}
+        newsletter={settings.newsletter.enabled}
       />
     </>
   );

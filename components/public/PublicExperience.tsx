@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { syncThemeColor } from '@/lib/theme-color';
 import { BookOpen, Home, Mail, Menu, MessageSquareText, Moon, Sun, X } from 'lucide-react';
 import type { TabBarActionId, TabBarSettings } from '@/lib/types';
 import { normalizeTabBarSettings } from '@/lib/tab-bar';
@@ -26,16 +27,7 @@ function applyTheme(theme: PublicTheme, settings: TabBarSettings) {
   root.classList.toggle('dark', theme === 'dark');
   root.dataset.publicTheme = theme;
 
-  window.requestAnimationFrame(() => {
-    const background = window
-      .getComputedStyle(root)
-      .getPropertyValue('--academic-bg')
-      .trim();
-    if (!background) return;
-    document
-      .querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
-      .forEach((meta) => meta.setAttribute('content', `rgb(${background})`));
-  });
+  syncThemeColor();
 }
 
 export function PublicExperience({

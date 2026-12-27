@@ -499,6 +499,15 @@ html.dark .public-fab-bar__moon {
   }
 }
 
+/* Sayfa sonunda esneyen alan blog çerçevesiyle aynı renkte kalır. */
+body:has(.blog-shell) {
+  background-color: #8fae95;
+}
+
+.dark body:has(.blog-shell) {
+  background-color: #101812;
+}
+
 @keyframes fadeIn {
   from { opacity: 0; transform: scale(0.97); }
   to { opacity: 1; transform: scale(1); }
@@ -529,28 +538,153 @@ html.dark .public-fab-bar__moon {
     @apply min-w-0 rounded-2xl border border-stone-200/80 bg-white/90 p-4 shadow-md backdrop-blur-md transition-colors dark:border-stone-800 dark:bg-stone-900/90 sm:p-6 md:p-8;
   }
 
+  /* Blogun renkleri sitenin seçilebilir paletlerinden bağımsızdır. */
+  .blog-theme {
+    --blog-frame: 143 174 149;
+    --blog-bg: 246 236 219;
+    --blog-card: 252 246 234;
+    --blog-ink: 38 40 31;
+    --blog-muted: 91 91 76;
+    --blog-line: 220 205 178;
+    --blog-field: 120 109 85;
+    --blog-sage: 166 191 170;
+    --blog-sage-soft: 203 218 200;
+    --blog-on-sage: 31 42 33;
+    --blog-on-sage-muted: 51 68 58;
+    --blog-green: 47 93 70;
+    --blog-on-green: 251 244 230;
+    --blog-orange: 192 79 28;
+    --blog-on-orange: 255 255 255;
+    --blog-link: 150 57 11;
+    --blog-wave: 185 205 185;
+    --blog-code: 35 56 45;
+  }
+
+  .dark .blog-theme {
+    --blog-frame: 16 24 18;
+    --blog-bg: 27 38 32;
+    --blog-card: 37 51 43;
+    --blog-ink: 243 234 218;
+    --blog-muted: 189 191 174;
+    --blog-line: 59 75 65;
+    --blog-field: 127 147 132;
+    --blog-sage: 47 70 58;
+    --blog-sage-soft: 42 61 51;
+    --blog-on-sage: 243 234 218;
+    --blog-on-sage-muted: 201 211 196;
+    --blog-green: 169 198 174;
+    --blog-on-green: 23 33 27;
+    --blog-orange: 232 130 74;
+    --blog-on-orange: 28 18 11;
+    --blog-link: 243 168 120;
+    --blog-wave: 38 58 48;
+    --blog-code: 35 56 45;
+  }
+
   .blog-shell {
-    font-family: var(--font-blog-sans), Inter, -apple-system, BlinkMacSystemFont,
-      "Segoe UI", sans-serif;
+    @apply bg-blog-frame text-blog-ink;
+    font-family: var(--font-blog-sans), "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 1.125rem;
+    line-height: 1.5;
+    --blog-header-height: 4.375rem;
+  }
+
+  @media (min-width: 1024px) {
+    .blog-shell {
+      --blog-header-height: 5.5rem;
+    }
+  }
+
+  .blog-shell ::selection {
+    background: rgb(var(--blog-orange));
+    color: rgb(var(--blog-on-orange));
+  }
+
+  .blog-container {
+    @apply mx-auto w-full max-w-[73rem] px-[1.125rem] sm:px-8 lg:px-11;
   }
 
   .blog-focus-ring:focus-visible {
-    outline: 2px solid #a16207;
+    outline: 3px solid rgb(var(--blog-link, 161 98 7));
     outline-offset: 3px;
   }
 
-  .blog-article-title {
-    font-family: var(--font-blog-serif), Georgia, Cambria, "Times New Roman", serif;
+  .blog-footer .blog-focus-ring:focus-visible {
+    outline-color: rgb(var(--blog-on-sage));
   }
 
-  .blog-prose {
-    @apply max-w-none text-[1.125rem] text-stone-700 dark:text-stone-200 sm:text-[1.1875rem];
-    font-family: var(--font-blog-serif), Georgia, Cambria, "Times New Roman", serif;
-    line-height: 1.82;
+  .blog-article-title {
+    font-family: var(--font-blog-serif), "Iowan Old Style", Georgia, serif;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+    hyphenate-limit-chars: 14 5 5;
+    text-wrap: balance;
+  }
+
+  .blog-serif {
+    font-family: var(--font-blog-serif), "Iowan Old Style", Georgia, serif;
     text-wrap: pretty;
   }
 
-  .blog-prose > :first-child {
+  .blog-page-title {
+    @apply text-blog-ink;
+    font-size: min(
+      clamp(2.125rem, 1.35rem + 2.75vw, 3.5rem),
+      max(1.375rem, calc(100cqi / (var(--blog-longest-word, 12) * 0.54)))
+    );
+    letter-spacing: -0.02em;
+    line-height: 1.13;
+  }
+
+  .blog-button {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-6 py-2 text-[1.0625rem] font-bold leading-tight transition-[filter] hover:brightness-[0.92] disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .blog-button--primary {
+    @apply bg-blog-orange text-blog-on-orange;
+  }
+
+  .blog-button--green {
+    @apply bg-blog-green text-blog-on-green;
+  }
+
+  .blog-button--plain {
+    @apply bg-blog-bg text-blog-ink;
+  }
+
+  .blog-button--outline {
+    @apply border border-blog-field bg-transparent text-blog-ink;
+  }
+
+  .blog-link {
+    @apply text-blog-ink underline decoration-blog-link decoration-2 underline-offset-4 transition-colors hover:text-blog-link;
+  }
+
+  .blog-field {
+    @apply h-12 w-full min-w-0 rounded-lg border border-blog-field bg-blog-card px-3.5 text-[1.0625rem] text-blog-ink outline-none placeholder:text-blog-muted placeholder:opacity-100;
+  }
+
+  .blog-panel {
+    @apply rounded-[0.875rem] border border-blog-line bg-blog-card;
+  }
+
+  .blog-chip {
+    @apply inline-flex min-h-[2.875rem] items-center gap-2 rounded-lg bg-blog-sage-soft px-4 py-1.5 text-base font-bold leading-tight text-blog-on-sage transition-[filter] hover:brightness-[0.95] aria-[current=true]:bg-blog-green aria-[current=true]:text-blog-on-green;
+  }
+
+  .blog-prose {
+    @apply max-w-none text-[1.125rem] text-blog-ink lg:text-[1.1875rem];
+    counter-reset: blog-section;
+    font-family: var(--font-blog-serif), "Iowan Old Style", Georgia, serif;
+    line-height: 1.7;
+    overflow-wrap: break-word;
+    text-wrap: pretty;
+  }
+
+  .blog-prose > :first-child,
+  .blog-prose > .blog-sidenotes:first-child + * {
     @apply mt-0;
   }
 
@@ -562,43 +696,64 @@ html.dark .public-fab-bar__moon {
   .blog-prose h3,
   .blog-prose h4,
   .blog-prose h5 {
-    @apply scroll-mt-32 font-semibold tracking-[-0.025em] text-stone-950 dark:text-white;
-    font-family: var(--font-blog-serif), Georgia, Cambria, "Times New Roman", serif;
+    @apply scroll-mt-8 text-blog-ink;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    overflow-wrap: anywhere;
     text-wrap: balance;
   }
 
   .blog-prose h2 {
-    @apply mb-5 mt-16 border-t border-stone-300 pt-8 text-[1.9rem] leading-[1.18] dark:border-stone-700 sm:text-[2.2rem];
+    @apply mb-3.5 mt-11 text-[1.625rem] leading-[1.22] lg:mt-14 lg:text-[1.9375rem];
+  }
+
+  .blog-prose--numbered h2 {
+    counter-increment: blog-section;
+  }
+
+  .blog-prose--numbered h2::before {
+    content: counter(blog-section) ". ";
   }
 
   .blog-prose h3 {
-    @apply mb-4 mt-12 text-[1.55rem] leading-[1.22] sm:text-[1.75rem];
+    @apply mb-3 mt-9 text-[1.375rem] leading-[1.28] lg:text-[1.5rem];
   }
 
   .blog-prose h4,
   .blog-prose h5 {
-    @apply mb-3 mt-9 text-[1.2rem] leading-[1.3] sm:text-[1.3rem];
+    @apply mb-2.5 mt-8 text-[1.1875rem] leading-[1.35];
   }
 
   .blog-prose p {
-    @apply my-6;
+    @apply mb-[1.15em] mt-0;
+  }
+
+  .blog-prose em,
+  .blog-prose blockquote,
+  .blog-serif-italic {
+    font-family: var(--font-blog-serif-italic), Georgia, serif;
+    font-style: italic;
   }
 
   .blog-prose a {
-    @apply break-words font-semibold text-amber-800 underline decoration-amber-700/35 underline-offset-4 transition-colors hover:decoration-amber-700 dark:text-amber-300 dark:decoration-amber-300/35 dark:hover:decoration-amber-300;
+    @apply break-words text-blog-ink underline decoration-blog-link decoration-2 underline-offset-4 transition-colors hover:text-blog-link;
+  }
+
+  .blog-prose a.blog-citation {
+    @apply px-0.5 py-2 font-semibold text-blog-link no-underline hover:underline;
   }
 
   .blog-prose strong {
-    @apply font-bold text-stone-950 dark:text-white;
+    @apply font-bold text-blog-ink;
   }
 
   .blog-prose mark {
-    @apply bg-amber-200 px-1 text-stone-950 dark:bg-amber-500/30 dark:text-amber-100;
+    @apply bg-blog-sage-soft px-1 text-blog-on-sage;
   }
 
   .blog-prose ul,
   .blog-prose ol {
-    @apply my-7 space-y-2.5 pl-6;
+    @apply my-6 space-y-2 pl-6;
   }
 
   .blog-prose ul {
@@ -610,23 +765,31 @@ html.dark .public-fab-bar__moon {
   }
 
   .blog-prose li::marker {
-    @apply font-bold text-amber-700 dark:text-amber-300;
+    @apply font-semibold text-blog-link;
+  }
+
+  .blog-prose li > p {
+    @apply mb-2;
   }
 
   .blog-prose blockquote {
-    @apply my-11 border-l border-amber-700 py-1 pl-6 text-[1.12em] italic leading-[1.72] text-stone-700 dark:border-amber-400 dark:text-stone-200 sm:pl-8;
+    @apply my-8 border-l-4 border-blog-orange py-1 pl-5 text-[1.16em] leading-[1.45] text-blog-ink sm:pl-7;
+  }
+
+  .blog-prose blockquote > :last-child {
+    @apply mb-0;
   }
 
   .blog-prose hr {
-    @apply my-10 border-stone-300 dark:border-stone-700;
+    @apply my-10 border-blog-line;
   }
 
   .blog-prose :not(pre) > code {
-    @apply bg-stone-200 px-1.5 py-0.5 font-mono text-[0.88em] font-semibold text-stone-900 dark:bg-stone-800 dark:text-amber-200;
+    @apply rounded bg-blog-sage-soft px-1.5 py-0.5 font-mono text-[0.86em] text-blog-on-sage;
   }
 
   .blog-prose pre {
-    @apply my-10 overflow-x-auto border border-stone-800 bg-stone-950 p-4 text-sm leading-6 text-stone-100 sm:p-5;
+    @apply my-7 overflow-x-auto rounded-lg bg-blog-code p-5 text-[0.875rem] leading-[1.6] text-[#f3eada] sm:px-6 sm:text-[0.9375rem];
   }
 
   .blog-prose pre code {
@@ -634,35 +797,97 @@ html.dark .public-fab-bar__moon {
   }
 
   .blog-prose figure {
-    @apply my-10;
+    @apply my-8 rounded-[0.875rem] bg-blog-sage-soft p-4 text-blog-on-sage sm:p-6;
   }
 
   .blog-prose img {
-    @apply mx-auto h-auto max-w-full border border-stone-200 dark:border-stone-800;
+    @apply mx-auto my-8 h-auto max-w-full rounded-lg;
   }
 
-  .blog-prose figcaption {
-    @apply mt-3 text-left text-sm leading-6 text-stone-500 dark:text-stone-400;
+  .blog-prose figure img {
+    @apply my-0;
+  }
+
+  .blog-prose figcaption,
+  .blog-prose .blog-caption {
+    @apply mt-4 text-left text-base leading-[1.45];
+  }
+
+  .blog-prose figcaption strong {
+    @apply text-inherit;
+  }
+
+  .blog-prose .blog-caption {
+    @apply -mt-4 mb-8;
+  }
+
+  .blog-prose .blog-caption--table {
+    @apply mb-2.5 mt-8;
+  }
+
+  .blog-prose .blog-table {
+    @apply my-7 max-w-full overflow-x-auto;
+  }
+
+  .blog-prose .blog-caption--table + .blog-table {
+    @apply mt-0;
   }
 
   .blog-prose table {
-    @apply my-9 block max-w-full overflow-x-auto border-collapse text-left text-sm;
+    @apply w-full border-collapse border-y-2 border-blog-ink text-left text-[1.0625rem] leading-[1.45];
+    font-variant-numeric: tabular-nums;
   }
 
   .blog-prose th {
-    @apply border-y border-stone-400 bg-stone-100/60 p-3 font-bold text-stone-900 dark:border-stone-700 dark:bg-stone-800/60 dark:text-white;
+    @apply border-b border-blog-ink px-3 py-2.5 font-bold;
   }
 
   .blog-prose td {
-    @apply border-b border-stone-300 p-3 align-top dark:border-stone-700;
+    @apply px-3 py-2 align-top;
+  }
+
+  .blog-prose th p,
+  .blog-prose td p {
+    @apply m-0;
   }
 
   .blog-prose details {
-    @apply my-8 border-y border-stone-300 py-5 dark:border-stone-700;
+    @apply my-7 rounded-lg border border-blog-line bg-blog-card px-5 py-3;
   }
 
   .blog-prose summary {
-    @apply cursor-pointer font-bold text-stone-950 dark:text-white;
+    @apply min-h-8 cursor-pointer font-bold text-blog-ink;
+  }
+
+  .blog-prose [data-equation] {
+    @apply grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3;
+  }
+
+  .blog-prose [data-equation] > .katex-display {
+    @apply m-0 min-w-0 overflow-x-auto overflow-y-hidden py-1;
+  }
+
+  .blog-prose [data-equation]::after {
+    content: attr(data-equation);
+  }
+
+  /* Kaynak notu yalnız kenarda yer varken görünür; tam künye kaynakçadadır. */
+  .blog-prose .blog-sidenotes {
+    display: none;
+  }
+
+  @media (min-width: 1280px) {
+    .blog-prose .blog-sidenotes {
+      @apply mb-6 mt-0 block w-[13.75rem];
+      clear: right;
+      float: right;
+      margin-right: -16.75rem;
+    }
+
+    .blog-sidenote {
+      @apply mb-4 block border-l-[3px] border-blog-sage py-0.5 pl-3.5 text-base leading-[1.4] text-blog-muted;
+      overflow-wrap: anywhere;
+    }
   }
 
   .blog-prose ul[data-type='taskList'],
@@ -687,7 +912,7 @@ html.dark .public-fab-bar__moon {
 
   .blog-prose .tiptap-mathematics-render,
   .blog-editor-content .tiptap-mathematics-render {
-    @apply max-w-full overflow-x-auto rounded-lg py-1;
+    @apply max-w-full overflow-x-auto py-1;
   }
 
   .blog-prose [data-type='block-math'],
@@ -734,15 +959,15 @@ html.dark .public-fab-bar__moon {
   }
 
   .blog-editor-content .tiptap blockquote {
-    @apply my-6 border-l-4 border-amber-500 bg-amber-50 px-5 py-3 italic dark:bg-amber-500/10;
+    @apply my-6 border-l-4 border-[#c04f1c] py-1 pl-5 italic dark:border-[#e8824a];
   }
 
   .blog-editor-content .tiptap pre {
-    @apply my-6 overflow-x-auto rounded-2xl bg-stone-950 p-5 font-mono text-sm text-stone-100;
+    @apply my-6 overflow-x-auto rounded-lg bg-[#23382d] p-5 font-mono text-sm text-[#f3eada];
   }
 
   .blog-editor-content .tiptap img {
-    @apply my-7 h-auto max-w-full rounded-2xl border border-stone-200 dark:border-stone-700;
+    @apply my-7 h-auto max-w-full rounded-lg;
   }
 
   .blog-editor-content .tiptap table {

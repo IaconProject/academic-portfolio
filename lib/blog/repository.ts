@@ -573,6 +573,16 @@ export function isIndexableBlogPost(post: BlogPostSummary): boolean {
   return !canonical || canonical === absoluteUrl(`/blog/${post.slug}`);
 }
 
+/** En az bir yazısı yayında olan konu ve seriler; ötekilerin sayfası boştur. */
+export async function getPublishedTopics() {
+  const posts = await getAllPublishedBlogPosts();
+  return {
+    categories: new Set(posts.map((post) => post.category?.id)),
+    series: new Set(posts.map((post) => post.series?.id)),
+  };
+}
+
+/** Sabitlenen yazılar üstte, ötekiler yeniden eskiye. */
 function publicPostQuery(limit: number) {
   const now = new Date().toISOString();
   return serverSupabase!
@@ -582,7 +592,20 @@ function publicPostQuery(limit: number) {
     .or(`status.eq.published,and(status.eq.scheduled,scheduled_for.lte.${now})`)
     .lte('published_at', now)
     .order('is_pinned', { ascending: false })
-    .order('is_featured', { ascending: false })
+    .order('published_at', { ascending: false })
+    .limit(limit);
+}
+
+/** Öne çıkanlar eski de olabilir; son yazılar listesinden süzülemez. */
+function featuredPostQuery(limit: number) {
+  const now = new Date().toISOString();
+  return serverSupabase!
+    .from('blog_posts')
+    .select(POST_SUMMARY_SELECT)
+    .eq('locale', 'tr')
+    .eq('is_featured', true)
+    .or(`status.eq.published,and(status.eq.scheduled,scheduled_for.lte.${now})`)
+    .lte('published_at', now)
     .order('sort_order', { ascending: true })
     .order('published_at', { ascending: false })
     .limit(limit);
@@ -592,16 +615,19 @@ const readHome = unstable_cache(
   async (): Promise<{
     sections: BlogHomeSection[];
     posts: BlogPostSummary[];
+    featured: BlogPostSummary[];
   } | null> => {
-    const [sectionsResult, postsResult] = await Promise.all([
+    const [sectionsResult, postsResult, featuredResult] = await Promise.all([
       serverSupabase!
         .from('blog_home_sections')
         .select('*')
         .eq('is_enabled', true)
         .order('sort_order'),
       publicPostQuery(18),
+      featuredPostQuery(6),
     ]);
-    const error = sectionsResult.error || postsResult.error;
+    const error =
+      sectionsResult.error || postsResult.error || featuredResult.error;
     if (isMissingTableError(error)) return null;
     assertRead(error, 'blog ana sayfası');
     return {
@@ -609,9 +635,10 @@ const readHome = unstable_cache(
         ? sectionsResult.data.map(mapHomeSection)
         : DEFAULT_SECTIONS,
       posts: (postsResult.data || []).map(mapSummary),
+      featured: (featuredResult.data || []).map(mapSummary),
     };
   },
-  ['blog-home-v1'],
+  ['blog-home-v2'],
   BLOG_CACHE,
 );
 
@@ -638,8 +665,8 @@ export const getBlogHomeData = cache(async (): Promise<BlogHomeData> => {
   return {
     ...chrome,
     sections: home.sections,
-    featuredPosts: home.posts.filter((post) => post.isFeatured).slice(0, 6),
-    latestPosts: home.posts.slice(0, 12),
+    featuredPosts: home.featured,
+    latestPosts: home.posts,
     ...taxonomy,
   };
 });
@@ -691,14 +718,13 @@ async function queryArchivePage({
     query = query.in('id', postIds);
   }
 
-  // Seri bir okuma sırasıdır; diğer listeler editör seçimi + tarih sırası.
+  // Seri bir okuma sırasıdır; diğer listeler sabitlenenler + tarih sırası.
   query = seriesId
     ? query
         .order('series_order', { ascending: true, nullsFirst: false })
         .order('published_at', { ascending: true })
     : query
         .order('is_pinned', { ascending: false })
-        .order('is_featured', { ascending: false })
         .order('published_at', { ascending: false });
 
   const from = (page - 1) * pageSize;
@@ -716,7 +742,7 @@ async function queryArchivePage({
 
 const readArchivePage = unstable_cache(
   queryArchivePage,
-  ['blog-archive-v1'],
+  ['blog-archive-v2'],
   BLOG_CACHE,
 );
 
@@ -847,7 +873,9 @@ async function queryPost(slug: string): Promise<PostRead> {
   if (!result.data) return { post: null };
 
   const row = result.data as Record<string, any>;
-  const [sourcesResult, tagsResult, relatedResult] = await Promise.all([
+  const seriesRow = record(row.series);
+  const [sourcesResult, tagsResult, relatedResult, seriesResult] =
+    await Promise.all([
     serverSupabase!
       .from('blog_post_sources')
       .select('*')
@@ -871,10 +899,26 @@ async function queryPost(slug: string): Promise<PostRead> {
           .order('published_at', { ascending: false })
           .limit(3)
       : Promise.resolve({ data: [], error: null }),
+    seriesRow?.is_active
+      ? serverSupabase!
+          .from('blog_posts')
+          .select(POST_SUMMARY_SELECT)
+          .eq('series_id', seriesRow.id)
+          .eq('locale', 'tr')
+          .or(
+            `status.eq.published,and(status.eq.scheduled,scheduled_for.lte.${now})`,
+          )
+          .lte('published_at', now)
+          .order('series_order', { ascending: true, nullsFirst: false })
+          .order('published_at', { ascending: true })
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
   assertRead(
-    sourcesResult.error || tagsResult.error || relatedResult.error,
+    sourcesResult.error ||
+      tagsResult.error ||
+      relatedResult.error ||
+      seriesResult.error,
     'blog yazısı ilişkileri',
   );
 
@@ -882,8 +926,43 @@ async function queryPost(slug: string): Promise<PostRead> {
     ...row,
     blog_post_tags: tagsResult.data || [],
   });
+  const relatedPosts = (relatedResult.data || []).map(mapSummary);
+  if (relatedPosts.length < 3) {
+    // Konuda yeterli yazı yoksa liste en yeni yazılarla tamamlanır.
+    const recentResult = await serverSupabase!
+      .from('blog_posts')
+      .select(POST_SUMMARY_SELECT)
+      .eq('locale', 'tr')
+      .or(
+        `status.eq.published,and(status.eq.scheduled,scheduled_for.lte.${now})`,
+      )
+      .lte('published_at', now)
+      .order('published_at', { ascending: false })
+      // Yazının kendisi ve konudan gelen en çok iki yazı elenebilir.
+      .limit(6);
+    assertRead(recentResult.error, 'blog yazısı ilişkileri');
+    const known = new Set([row.id, ...relatedPosts.map((item) => item.id)]);
+    relatedPosts.push(
+      ...(recentResult.data || [])
+        .map(mapSummary)
+        .filter((item) => !known.has(item.id))
+        .slice(0, 3 - relatedPosts.length),
+    );
+  }
+
+  const seriesPosts = (seriesResult.data || []).map(mapSummary);
+  const seriesIndex = seriesPosts.findIndex((item) => item.id === row.id);
   const post: BlogPost = {
     ...summary,
+    seriesPosition:
+      seriesIndex >= 0
+        ? {
+            position: seriesIndex + 1,
+            total: seriesPosts.length,
+            previous: seriesPosts[seriesIndex - 1],
+            next: seriesPosts[seriesIndex + 1],
+          }
+        : undefined,
     contentJson:
       row.content_json && typeof row.content_json === 'object'
         ? row.content_json
@@ -898,13 +977,13 @@ async function queryPost(slug: string): Promise<PostRead> {
     focusKeyword: row.focus_keyword || undefined,
     relatedKeywords: row.related_keywords || [],
     sources: (sourcesResult.data || []).map(mapSource),
-    relatedPosts: (relatedResult.data || []).map(mapSummary),
+    relatedPosts,
     wordCount: Number(row.word_count) || 0,
   };
   return { post };
 }
 
-const readPost = unstable_cache(queryPost, ['blog-post-v1'], BLOG_CACHE);
+const readPost = unstable_cache(queryPost, ['blog-post-v2'], BLOG_CACHE);
 
 export const getBlogPostBySlug = cache(
   async (slug: string): Promise<BlogPost | null> => {

@@ -1,9 +1,25 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { ImageResponse } from 'next/og';
+import { postIllustration } from '@/lib/blog/illustrations';
 import { getBlogPostBySlug } from '@/lib/blog/repository';
 
 export const alt = 'Muhammed Akan Blog yazısı';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
+
+async function illustrationDataUrl(url: string): Promise<string | undefined> {
+  try {
+    const file = await readFile(
+      path.join(process.cwd(), 'public', 'media', 'blog', path.basename(url)),
+    );
+    return `data:image/svg+xml;base64,${file.toString('base64')}`;
+  } catch (error) {
+    // Kart, çizim olmadan da anlamlıdır.
+    console.error('Paylaşım görselinin çizimi okunamadı:', error);
+    return undefined;
+  }
+}
 
 export default async function OpenGraphImage({
   params,
@@ -13,7 +29,11 @@ export default async function OpenGraphImage({
   const { slug } = await params;
   const post = await getBlogPostBySlug(slug);
   const title = post?.title || 'Teknolojiyi temelden anlayın';
-  const category = post?.category?.name || 'Blok zinciri · Yapay zekâ';
+  const category = post?.category?.name || 'Blok zinciri ve yapay zekâ';
+  const illustration = await illustrationDataUrl(
+    postIllustration(post || { slug }),
+  );
+  const titleSize = title.length > 90 ? 44 : title.length > 55 ? 52 : 62;
 
   return new ImageResponse(
     (
@@ -22,96 +42,85 @@ export default async function OpenGraphImage({
           width: '100%',
           height: '100%',
           display: 'flex',
-          position: 'relative',
-          overflow: 'hidden',
-          background: '#171717',
-          color: '#fff',
-          padding: '74px 82px',
-          fontFamily: 'sans-serif',
+          background: '#8FAE95',
+          padding: 22,
+          color: '#26281F',
         }}
       >
         <div
           style={{
-            position: 'absolute',
-            width: 520,
-            height: 520,
-            borderRadius: 999,
-            background: 'rgba(245, 158, 11, 0.22)',
-            filter: 'blur(2px)',
-            right: -170,
-            top: -220,
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            width: 400,
-            height: 400,
-            borderRadius: 999,
-            border: '2px solid rgba(34, 211, 238, 0.18)',
-            left: -180,
-            bottom: -240,
-          }}
-        />
-        <div
-          style={{
             display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
             width: '100%',
-            zIndex: 1,
+            height: '100%',
+            background: '#F6ECDB',
+            borderRadius: 24,
+            overflow: 'hidden',
           }}
         >
           <div
             style={{
               display: 'flex',
-              alignItems: 'center',
-              gap: 14,
-              color: '#fcd34d',
-              fontSize: 24,
-              fontWeight: 800,
-              letterSpacing: 3,
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              width: 690,
+              padding: '50px 40px 46px 54px',
             }}
           >
-            <span
+            <div style={{ display: 'flex' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  background: '#CBDAC8',
+                  color: '#1F2A21',
+                  borderRadius: 10,
+                  padding: '10px 20px',
+                  fontSize: 25,
+                }}
+              >
+                {category}
+              </div>
+            </div>
+            <div
               style={{
                 display: 'flex',
-                width: 16,
-                height: 16,
-                borderRadius: 999,
-                background: '#f59e0b',
+                fontSize: titleSize,
+                lineHeight: 1.14,
+                letterSpacing: -1.5,
               }}
-            />
-            {category}
+            >
+              {title}
+            </div>
+            <div
+              style={{ display: 'flex', flexDirection: 'column', fontSize: 25 }}
+            >
+              <span>Muhammed Akan Blog</span>
+              <span style={{ color: '#96390B' }}>muhammedakan.com/blog</span>
+            </div>
           </div>
-          <div
-            style={{
-              display: 'flex',
-              maxWidth: 980,
-              fontSize: title.length > 70 ? 54 : 66,
-              lineHeight: 1.04,
-              fontWeight: 900,
-              letterSpacing: -2.5,
-            }}
-          >
-            {title}
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              color: '#d6d3d1',
-              fontSize: 24,
-              fontWeight: 700,
-            }}
-          >
-            <span>Muhammed Akan Blog</span>
-            <span style={{ color: '#fbbf24' }}>muhammedakan.com/blog</span>
-          </div>
+          {illustration ? (
+            // Çizim 1200x900'dür; kutuyu doldurması için yanlardan kırpılır.
+            <div
+              style={{
+                display: 'flex',
+                position: 'relative',
+                width: 466,
+                height: 586,
+                borderTopLeftRadius: 190,
+                overflow: 'hidden',
+              }}
+            >
+              <img
+                src={illustration}
+                alt=""
+                width={781}
+                height={586}
+                style={{ position: 'absolute', top: 0, left: -157 }}
+              />
+            </div>
+          ) : null}
         </div>
       </div>
     ),
-    size
+    size,
   );
 }
