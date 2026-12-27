@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { BlogArchiveView } from '@/components/blog/BlogArchiveView';
+import { SERIES_ILLUSTRATION } from '@/lib/blog/illustrations';
 import { getBlogArchive, getBlogChrome } from '@/lib/blog/repository';
 import {
   firstParam,
@@ -33,26 +34,31 @@ export default async function BlogSearchPage({
 }) {
   const params = await searchParams;
   const q = firstParam(params.q).trim();
-  const result = await getBlogArchive({
-    q,
-    category: firstParam(params.kategori),
-    tag: firstParam(params.etiket),
-    series: firstParam(params.seri),
-    page: positivePage(params.sayfa),
-  });
+  const [result, { settings }] = await Promise.all([
+    getBlogArchive({
+      q,
+      category: firstParam(params.kategori),
+      tag: firstParam(params.etiket),
+      series: firstParam(params.seri),
+      page: positivePage(params.sayfa),
+    }),
+    getBlogChrome(),
+  ]);
   if (result.outOfRange) notFound();
   const title = q ? `“${q}” için sonuçlar` : 'Blogda ara';
   const description = q
-    ? `${result.total} yazı eşleşti. Sonuçları kategori, etiket veya seriye göre daraltabilirsiniz.`
-    : 'Bir kavram, teknoloji veya soruyla başlayın; tüm kaynaklı yazılar içinde arayalım.';
+    ? 'Sonuçları konuya, seriye veya etikete göre daraltabilirsiniz.'
+    : 'Bir kavram, teknoloji veya soru yazın; bütün yazılarda aransın.';
 
   return (
     <BlogArchiveView
       result={result}
       pathname="/blog/ara"
-      eyebrow="Tam metin arama"
+      variant="archive"
       title={title}
       description={description}
+      illustration={SERIES_ILLUSTRATION}
+      newsletter={settings.newsletter.enabled}
     />
   );
 }

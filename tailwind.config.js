@@ -4,6 +4,8 @@ module.exports = {
   content: [
     './app/**/*.{js,ts,jsx,tsx,mdx}',
     './components/**/*.{js,ts,jsx,tsx,mdx}',
+    // Yazı içeriğine eklenen sınıflar burada üretilir (ör. `blog-sidenote`).
+    './lib/blog/**/*.ts',
   ],
   theme: {
     extend: {
@@ -28,6 +30,24 @@ module.exports = {
         'academic-sidebar-hover': 'rgb(var(--academic-sidebar-hover) / <alpha-value>)',
         'academic-sidebar-active': 'rgb(var(--academic-sidebar-active) / <alpha-value>)',
         'academic-overlay': 'rgb(var(--academic-overlay) / <alpha-value>)',
+        'blog-frame': 'rgb(var(--blog-frame) / <alpha-value>)',
+        'blog-bg': 'rgb(var(--blog-bg) / <alpha-value>)',
+        'blog-card': 'rgb(var(--blog-card) / <alpha-value>)',
+        'blog-ink': 'rgb(var(--blog-ink) / <alpha-value>)',
+        'blog-muted': 'rgb(var(--blog-muted) / <alpha-value>)',
+        'blog-line': 'rgb(var(--blog-line) / <alpha-value>)',
+        'blog-field': 'rgb(var(--blog-field) / <alpha-value>)',
+        'blog-sage': 'rgb(var(--blog-sage) / <alpha-value>)',
+        'blog-sage-soft': 'rgb(var(--blog-sage-soft) / <alpha-value>)',
+        'blog-on-sage': 'rgb(var(--blog-on-sage) / <alpha-value>)',
+        'blog-on-sage-muted': 'rgb(var(--blog-on-sage-muted) / <alpha-value>)',
+        'blog-green': 'rgb(var(--blog-green) / <alpha-value>)',
+        'blog-on-green': 'rgb(var(--blog-on-green) / <alpha-value>)',
+        'blog-orange': 'rgb(var(--blog-orange) / <alpha-value>)',
+        'blog-on-orange': 'rgb(var(--blog-on-orange) / <alpha-value>)',
+        'blog-link': 'rgb(var(--blog-link) / <alpha-value>)',
+        'blog-wave': 'rgb(var(--blog-wave) / <alpha-value>)',
+        'blog-code': 'rgb(var(--blog-code) / <alpha-value>)',
       },
       fontFamily: {
         serif: ['Georgia', 'Cambria', '"Times New Roman"', 'serif'],

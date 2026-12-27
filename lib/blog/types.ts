@@ -117,6 +117,13 @@ export interface BlogPost extends BlogPostSummary {
   relatedKeywords: string[];
   sources: BlogSource[];
   relatedPosts: BlogPostSummary[];
+  /** Yazı bir serideyse sırası ve komşu yazıları. */
+  seriesPosition?: {
+    position: number;
+    total: number;
+    previous?: BlogPostSummary;
+    next?: BlogPostSummary;
+  };
   wordCount: number;
 }
 

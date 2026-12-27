@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { BlogArchiveView } from '@/components/blog/BlogArchiveView';
 import { BlogJsonLd } from '@/components/blog/BlogJsonLd';
+import { categoryIllustration } from '@/lib/blog/illustrations';
 import { redirectOrNotFound } from '@/lib/blog/not-found';
 import {
   getBlogArchive,
@@ -88,10 +89,12 @@ export default async function BlogTagPage({ params, searchParams }: PageProps) {
       <BlogArchiveView
         result={result}
         pathname={path}
-        action="/blog/arsiv"
-        eyebrow="Etiket"
+        variant="topic"
         title={tag.name}
         description={description}
+        parent={{ label: 'Yazı arşivi', href: '/blog/arsiv' }}
+        illustration={categoryIllustration(tag.slug)}
+        newsletter={settings.newsletter.enabled}
       />
     </>
   );

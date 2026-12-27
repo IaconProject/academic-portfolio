@@ -3,6 +3,10 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   outputFileTracingRoot: __dirname,
+  // Paylaşım görseli kapaksız yazının çizimini diskten okur.
+  outputFileTracingIncludes: {
+    '/blog/*/opengraph-image*': ['./public/media/blog/*.svg'],
+  },
   async redirects() {
     const productionVercelRedirects =
       process.env.VERCEL_ENV === 'production'
@@ -74,6 +78,16 @@ const nextConfig = {
           {
             key: 'X-Robots-Tag',
             value: 'noindex, nofollow',
+          },
+        ],
+      },
+      {
+        // Dosya adları sürümsüzdür; `immutable` değişen çizimi gizlerdi.
+        source: '/media/blog/:file*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=86400, stale-while-revalidate=604800',
           },
         ],
       },

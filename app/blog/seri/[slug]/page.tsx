@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { BlogArchiveView } from '@/components/blog/BlogArchiveView';
 import { BlogJsonLd } from '@/components/blog/BlogJsonLd';
+import { SERIES_ILLUSTRATION } from '@/lib/blog/illustrations';
 import { redirectOrNotFound } from '@/lib/blog/not-found';
 import {
   getBlogArchive,
@@ -96,10 +97,13 @@ export default async function BlogSeriesDetailPage({
       <BlogArchiveView
         result={result}
         pathname={path}
-        action="/blog/arsiv"
-        eyebrow="Öğrenme serisi"
+        variant="series"
         title={series.title}
         description={description}
+        parent={{ label: 'Seriler', href: '/blog/seriler' }}
+        cover={series.coverImageUrl}
+        illustration={SERIES_ILLUSTRATION}
+        newsletter={settings.newsletter.enabled}
       />
     </>
   );

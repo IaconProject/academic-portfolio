@@ -20,6 +20,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { checkCitations } from '@/lib/blog/academic';
 import { blogSlug } from '@/lib/blog/slug';
 import {
   BlogRichTextEditor,
@@ -401,10 +402,14 @@ export function BlogPostEditor({ postId }: { postId?: string }) {
   }
 
   function addSource() {
+    // Aradan bir kaynak silinmişse sıradaki sayı hâlâ kullanımda olabilir.
+    const used = new Set(form.sources.map((source) => source.citationKey));
+    let number = form.sources.length + 1;
+    while (used.has(`kaynak-${number}`)) number += 1;
     update('sources', [
       ...form.sources,
       {
-        citationKey: `kaynak-${form.sources.length + 1}`,
+        citationKey: `kaynak-${number}`,
         title: '',
         authors: [],
         publisher: '',
@@ -415,6 +420,27 @@ export function BlogPostEditor({ postId }: { postId?: string }) {
         sortOrder: form.sources.length,
       },
     ]);
+  }
+
+  const citations = checkCitations(form.contentText, form.sources.length);
+
+  /** Numara sıradan gelir: silinen kaynaktan sonrakiler bir geri kayar. */
+  function removeSource(index: number) {
+    const affected = citations.cited.filter((number) => number > index);
+    if (
+      affected.length &&
+      !window.confirm(
+        `Metinde ${affected
+          .map((number) => `[${number}]`)
+          .join(', ')} atfı var. Kaynak silinince sonraki kaynakların numarası bir azalır ve bu atıflar yanlış kaynağa gidebilir. Sildikten sonra metindeki numaraları düzeltmeniz gerekir. Devam edilsin mi?`
+      )
+    ) {
+      return;
+    }
+    update(
+      'sources',
+      form.sources.filter((_, sourceIndex) => sourceIndex !== index)
+    );
   }
 
   function updateSource(index: number, patch: Partial<SourceForm>) {
@@ -513,16 +539,26 @@ export function BlogPostEditor({ postId }: { postId?: string }) {
             <div className="flex items-center justify-between gap-4">
               <div>
                 <h2 className="font-black">Kaynakça</h2>
-                <p className="mt-1 text-xs text-stone-500">DOI, URL, yazar ve erişim tarihi yapılandırılmış veriye de aktarılır.</p>
+                <p className="mt-1 text-xs text-stone-500">Metinde [1], [1, 3], [1-3] veya [1, s. 5] yazdığınız yer kaynağa bağlanır. Atıf olmayan köşeli sayıları kod olarak biçimlendirin. DOI, URL ve yazar yapılandırılmış veriye de aktarılır.</p>
               </div>
               <button type="button" onClick={addSource} className="inline-flex h-10 items-center gap-2 rounded-xl border border-stone-300 px-3 text-xs font-black dark:border-stone-700"><Plus className="h-4 w-4" /> Kaynak ekle</button>
             </div>
+            {citations.missing.length ? (
+              <p role="status" className="mt-4 rounded-xl border border-red-300 bg-red-50 p-3 text-xs font-bold text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200">
+                Metinde {citations.missing.map((number) => `[${number}]`).join(', ')} geçiyor ama bu numarada kaynak yok.
+              </p>
+            ) : null}
+            {citations.unused.length ? (
+              <p role="status" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                Metinde atıf yapılmayan kaynak: {citations.unused.map((number) => `[${number}]`).join(', ')}
+              </p>
+            ) : null}
             <div className="mt-5 space-y-4">
               {form.sources.map((source, index) => (
                 <div key={`${source.id || 'new'}-${index}`} className="rounded-2xl border border-stone-200 bg-stone-50 p-4 dark:border-stone-700 dark:bg-stone-950">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-xs font-black uppercase tracking-[0.12em] text-stone-500">Kaynak {index + 1}</p>
-                    <button type="button" onClick={() => update('sources', form.sources.filter((_, itemIndex) => itemIndex !== index))} className="text-red-600" aria-label="Kaynağı kaldır"><Trash2 className="h-4 w-4" /></button>
+                    <p className="text-xs font-black uppercase tracking-[0.12em] text-stone-500">Kaynak [{index + 1}]</p>
+                    <button type="button" onClick={() => removeSource(index)} className="text-red-600" aria-label="Kaynağı kaldır"><Trash2 className="h-4 w-4" /></button>
                   </div>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <label className="sm:col-span-2"><span className="editor-label">Başlık</span><input value={source.title} onChange={(event) => updateSource(index, { title: event.target.value })} className={inputClass()} /></label>

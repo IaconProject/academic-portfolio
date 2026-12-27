@@ -1,26 +1,35 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
-import { CheckCircle2, Loader2 } from 'lucide-react';
+import { FormEvent, useId, useRef, useState } from 'react';
+import { CircleAlert, Loader2, Mail } from 'lucide-react';
 import Link from 'next/link';
 
+const INVALID_EMAIL =
+  'Geçerli bir e-posta adresi girin, örneğin ad@site.com.';
+
 export function BlogNewsletterForm({
-  compact = false,
   source = 'blog-home',
   postId,
 }: {
-  compact?: boolean;
   source?: string;
   postId?: string;
 }) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState('');
-  const [state, setState] = useState<'idle' | 'loading' | 'success' | 'error'>(
-    'idle'
-  );
+  const [state, setState] = useState<
+    'idle' | 'loading' | 'success' | 'invalid' | 'error'
+  >('idle');
   const [message, setMessage] = useState('');
 
   async function subscribe(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!input.current?.checkValidity()) {
+      setState('invalid');
+      setMessage(INVALID_EMAIL);
+      input.current?.focus();
+      return;
+    }
     setState('loading');
     setMessage('');
     try {
@@ -51,59 +60,72 @@ export function BlogNewsletterForm({
 
   if (state === 'success') {
     return (
-      <div
-        className="flex items-start gap-3 border border-emerald-700/30 bg-emerald-50 p-4 text-sm font-semibold text-emerald-950 dark:bg-emerald-950/30 dark:text-emerald-200"
-        role="status"
-      >
-        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
-        {message}
-      </div>
+      <p className="flex items-center gap-3.5 font-bold" role="status">
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-blog-sage-soft text-blog-green">
+          <Mail className="h-6 w-6" strokeWidth={1.7} aria-hidden="true" />
+        </span>
+        <span>{message} Aboneliği başlatmak için iletideki bağlantıyı onaylayın.</span>
+      </p>
     );
   }
 
+  const failed = state === 'invalid' || state === 'error';
   return (
-    <form onSubmit={subscribe} className={compact ? 'space-y-2' : 'space-y-3'}>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-        <label className="min-w-0 flex-1">
-          <span className="mb-2 block text-sm text-stone-600 dark:text-stone-400">
-            E-posta adresiniz
-          </span>
-          <span className="block">
-            <input
-              type="email"
-              name="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="eposta@adresiniz.com"
-              className="blog-focus-ring h-12 w-full border border-stone-400 bg-[#fffdf8] px-4 text-sm text-stone-950 outline-none transition-colors placeholder:text-stone-500 focus:border-stone-900 dark:border-stone-700 dark:bg-stone-950 dark:text-white dark:placeholder:text-stone-500"
-            />
-          </span>
-        </label>
+    <form onSubmit={subscribe} noValidate className="max-w-[29rem]">
+      <label htmlFor={`${id}-email`} className="mb-1.5 block text-base font-bold">
+        E-posta adresiniz
+      </label>
+      <div
+        className={`flex rounded-lg bg-blog-card p-1 ${
+          failed
+            ? 'border-2 border-blog-link'
+            : 'border border-blog-field'
+        }`}
+      >
+        <input
+          ref={input}
+          id={`${id}-email`}
+          type="email"
+          name="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            if (failed) setState('idle');
+          }}
+          placeholder="ornek@eposta.com"
+          aria-invalid={state === 'invalid' || undefined}
+          aria-describedby={failed ? `${id}-error` : `${id}-note`}
+          className="blog-focus-ring h-11 min-w-0 flex-1 rounded-md bg-transparent px-3 text-[1.0625rem] text-blog-ink outline-none placeholder:text-blog-muted placeholder:opacity-100"
+        />
         <button
           type="submit"
           disabled={state === 'loading'}
-          className="blog-focus-ring inline-flex h-12 shrink-0 items-center justify-center gap-2 bg-stone-900 px-6 text-sm font-semibold text-white transition-colors hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-stone-100 dark:text-stone-950 dark:hover:bg-amber-300"
+          className="blog-focus-ring blog-button blog-button--primary min-h-11 shrink-0 rounded-md px-4 sm:px-5"
         >
           {state === 'loading' ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           ) : null}
-          Bültene katıl
+          Abone ol
         </button>
       </div>
-      <p className="text-[11px] leading-5 text-stone-500 dark:text-stone-500">
-        Kaydı e-postanızdaki bağlantıyla doğrularsınız. İstediğiniz anda tek
-        tıkla ayrılabilirsiniz.{' '}
-        <Link href="/gizlilik" className="blog-focus-ring font-semibold text-stone-700 underline underline-offset-2 dark:text-stone-300">
-          Gizlilik
-        </Link>
-      </p>
-      {state === 'error' ? (
-        <p className="text-xs font-semibold text-red-700 dark:text-red-300" role="alert">
+      {failed ? (
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className="mt-2 flex items-start gap-2 text-base font-bold text-blog-link"
+        >
+          <CircleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           {message}
         </p>
       ) : null}
+      <p id={`${id}-note`} className="mt-2.5 text-base leading-[1.45] text-blog-muted">
+        Abonelik, e-postadaki bağlantıyı onaylamanızla başlar.{' '}
+        <Link href="/gizlilik" className="blog-focus-ring blog-link rounded">
+          Gizlilik
+        </Link>
+      </p>
     </form>
   );
 }

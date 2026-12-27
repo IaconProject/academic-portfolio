@@ -1,109 +1,122 @@
-import { RotateCcw, Search } from 'lucide-react';
 import Link from 'next/link';
-import type {
-  BlogCategory,
-  BlogSeries,
-  BlogTag,
-} from '@/lib/blog/types';
+import type { BlogArchiveResult } from '@/lib/blog/types';
+import { BlogCategoryIcon } from './BlogCategoryIcon';
+import { BlogSearchField } from './BlogSearchField';
+
+function SelectField({
+  name,
+  label,
+  allLabel,
+  value,
+  options,
+}: {
+  name: string;
+  label: string;
+  allLabel: string;
+  value: string;
+  options: Array<{ value: string; label: string }>;
+}) {
+  return (
+    <label className="block min-w-0 flex-1 basis-52 sm:max-w-[17.5rem]">
+      <span className="mb-1.5 block text-base font-bold">{label}</span>
+      <select name={name} defaultValue={value} className="blog-focus-ring blog-field">
+        <option value="">{allLabel}</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 export function BlogArchiveFilters({
-  action = '/blog/arsiv',
-  q,
-  category,
-  tag,
-  series,
-  categories,
-  tags,
-  seriesOptions,
+  action,
+  result,
 }: {
-  action?: string;
-  q: string;
-  category: string;
-  tag: string;
-  series: string;
-  categories: BlogCategory[];
-  tags: BlogTag[];
-  seriesOptions: BlogSeries[];
+  action: string;
+  result: BlogArchiveResult;
 }) {
-  const hasFilters = Boolean(q || category || tag || series);
+  const { q, category, tag, series } = result.query;
+
+  /** Konu değişince arama ve öteki süzgeçler korunur. */
+  function topicHref(slug: string) {
+    if (slug && !q && !tag && !series) return `/blog/kategori/${slug}`;
+    const params = new URLSearchParams(
+      Object.entries({ q, kategori: slug, etiket: tag, seri: series }).filter(
+        ([, value]) => Boolean(value)
+      )
+    );
+    return params.size ? `${action}?${params.toString()}` : '/blog/arsiv';
+  }
+
+  const hasExtraFilters = result.tags.length > 0 || result.series.length > 0;
+
   return (
-    <form
-      action={action}
-      className="grid gap-3 rounded-[1.5rem] border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-800 dark:bg-stone-900 md:grid-cols-2 xl:grid-cols-[1fr_0.55fr_0.55fr_0.55fr_auto]"
-      role="search"
-    >
-      <label className="relative block">
-        <span className="sr-only">Blogda ara</span>
-        <Search className="pointer-events-none absolute left-4 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-stone-400" />
-        <input
-          name="q"
-          defaultValue={q}
-          placeholder="Bir kavram, teknoloji veya soru ara…"
-          className="h-12 w-full rounded-xl border border-stone-300 bg-stone-50 pl-11 pr-4 text-sm font-medium outline-none transition focus:border-amber-500 focus:bg-white focus:ring-4 focus:ring-amber-500/10 dark:border-stone-700 dark:bg-stone-950 dark:focus:bg-stone-950"
-        />
-      </label>
-      <label>
-        <span className="sr-only">Etiket</span>
-        <select
-          name="etiket"
-          defaultValue={tag}
-          className="h-12 w-full rounded-xl border border-stone-300 bg-stone-50 px-3 text-sm font-bold outline-none focus:border-amber-500 dark:border-stone-700 dark:bg-stone-950"
-        >
-          <option value="">Tüm etiketler</option>
-          {tags.map((item) => (
-            <option key={item.id} value={item.slug}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <span className="sr-only">Kategori</span>
-        <select
-          name="kategori"
-          defaultValue={category}
-          className="h-12 w-full rounded-xl border border-stone-300 bg-stone-50 px-3 text-sm font-bold outline-none focus:border-amber-500 dark:border-stone-700 dark:bg-stone-950"
-        >
-          <option value="">Tüm kategoriler</option>
-          {categories.map((item) => (
-            <option key={item.id} value={item.slug}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <span className="sr-only">Seri</span>
-        <select
-          name="seri"
-          defaultValue={series}
-          className="h-12 w-full rounded-xl border border-stone-300 bg-stone-50 px-3 text-sm font-bold outline-none focus:border-amber-500 dark:border-stone-700 dark:bg-stone-950"
-        >
-          <option value="">Tüm seriler</option>
-          {seriesOptions.map((item) => (
-            <option key={item.id} value={item.slug}>
-              {item.title}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          className="inline-flex h-12 flex-1 items-center justify-center rounded-xl bg-stone-950 px-5 text-sm font-extrabold text-white transition hover:bg-stone-800 dark:bg-amber-500 dark:text-stone-950 dark:hover:bg-amber-400"
-        >
-          Filtrele
-        </button>
-        {hasFilters ? (
+    <div className="grid grid-cols-1 gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
+      {result.categories.length ? (
+        <nav aria-label="Konular" className="flex flex-wrap content-start gap-2.5">
           <Link
-            href={action}
-            className="inline-flex h-12 w-12 items-center justify-center rounded-xl border border-stone-300 bg-white text-stone-600 transition hover:text-stone-950 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-300"
-            aria-label="Filtreleri temizle"
+            href={topicHref('')}
+            aria-current={category ? undefined : 'true'}
+            className="blog-focus-ring blog-chip"
           >
-            <RotateCcw className="h-4 w-4" />
+            Bütün konular
           </Link>
+          {result.categories.map((item) => (
+            <Link
+              key={item.id}
+              href={topicHref(item.slug)}
+              aria-current={item.slug === category ? 'true' : undefined}
+              className="blog-focus-ring blog-chip"
+            >
+              <BlogCategoryIcon icon={item.icon} className="h-[1.35rem] w-[1.35rem]" />
+              {item.name}
+            </Link>
+          ))}
+        </nav>
+      ) : (
+        <div />
+      )}
+
+      <form action={action} role="search" className="contents">
+        <div className="lg:justify-self-end lg:self-end lg:w-full">
+          <BlogSearchField id="blog-archive-search" defaultValue={q} />
+        </div>
+        {category ? <input type="hidden" name="kategori" value={category} /> : null}
+        {hasExtraFilters ? (
+          <details className="group lg:col-span-2" open={Boolean(tag || series)}>
+            <summary className="blog-focus-ring inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg font-bold [&::-webkit-details-marker]:hidden">
+              Diğer süzgeçler
+              <span className="text-2xl leading-none transition-transform group-open:rotate-45" aria-hidden="true">+</span>
+            </summary>
+            <div className="mt-2 flex flex-wrap items-end gap-4">
+              {result.series.length ? (
+                <SelectField
+                  name="seri"
+                  label="Seri"
+                  allLabel="Bütün seriler"
+                  value={series}
+                  options={result.series.map((item) => ({ value: item.slug, label: item.title }))}
+                />
+              ) : null}
+              {result.tags.length ? (
+                <SelectField
+                  name="etiket"
+                  label="Etiket"
+                  allLabel="Bütün etiketler"
+                  value={tag}
+                  options={result.tags.map((item) => ({ value: item.slug, label: item.name }))}
+                />
+              ) : null}
+              <button type="submit" className="blog-focus-ring blog-button blog-button--green">
+                Uygula
+              </button>
+            </div>
+          </details>
         ) : null}
-      </div>
-    </form>
+      </form>
+    </div>
   );
 }

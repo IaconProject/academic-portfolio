@@ -1,105 +1,204 @@
-import { BookOpen, Filter, SearchX } from 'lucide-react';
-import type { BlogArchiveResult } from '@/lib/blog/types';
+import Link from 'next/link';
+import { formatBlogDate } from '@/lib/blog/format';
+import { listIllustrations } from '@/lib/blog/illustrations';
+import type { BlogArchiveResult, BlogPostSummary } from '@/lib/blog/types';
 import { BlogArchiveFilters } from './BlogArchiveFilters';
+import { BlogCover } from './BlogCover';
+import { BlogNewsletterCard } from './BlogNewsletterCard';
+import { BlogPageHead, BlogPageTitle } from './BlogPageHead';
 import { BlogPagination } from './BlogPagination';
-import { BlogPostCard } from './BlogPostCard';
+import { BlogPostGrid, CARD_LINK_CLASS } from './BlogPostCard';
+import { BlogSectionHeading } from './BlogSectionHeading';
+import { BlogTopicList } from './BlogTopicList';
 
+function SeriesPostList({
+  posts,
+  offset,
+}: {
+  posts: BlogPostSummary[];
+  offset: number;
+}) {
+  const illustrations = listIllustrations(posts);
+  return (
+    <ol start={offset + 1} className="flex flex-col gap-3.5">
+      {posts.map((post, index) => (
+        <li key={post.id}>
+          <article className="blog-panel relative flex items-center gap-3.5 p-3.5 sm:gap-[1.375rem]">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blog-green text-lg font-bold text-blog-on-green sm:h-[3.25rem] sm:w-[3.25rem] sm:text-[1.375rem]">
+              {offset + index + 1}
+            </span>
+            <BlogCover
+              src={post.coverImageUrl}
+              alt=""
+              illustration={illustrations[index]}
+              sizes="170px"
+              className="hidden h-28 w-[10.5rem] shrink-0 rounded-lg sm:block"
+            />
+            <div className="min-w-0 flex-1">
+              <h2 lang={post.locale} className="blog-article-title text-[1.1875rem] leading-[1.27] sm:text-[1.4375rem] sm:leading-[1.25]">
+                <Link href={`/blog/${post.slug}`} className={CARD_LINK_CLASS}>
+                  {post.title}
+                </Link>
+              </h2>
+              {post.excerpt ? (
+                <p className="mt-1.5 line-clamp-2 text-base leading-[1.45] text-blog-muted">
+                  {post.excerpt}
+                </p>
+              ) : null}
+              <p className="mt-1.5 text-base font-semibold text-blog-muted">
+                {post.publishedAt ? (
+                  <>
+                    <time dateTime={post.publishedAt}>{formatBlogDate(post.publishedAt)}</time>,{' '}
+                  </>
+                ) : null}
+                {post.readingMinutes} dk
+              </p>
+            </div>
+          </article>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Arşiv, arama, konu, etiket ve seri sayfalarının ortak gövdesi. */
 export function BlogArchiveView({
   result,
   pathname,
-  action = pathname,
-  eyebrow,
+  variant,
   title,
   description,
-  showFilters = true,
+  parent,
+  cover,
+  illustration,
+  newsletter,
 }: {
   result: BlogArchiveResult;
   pathname: string;
-  action?: string;
-  eyebrow: string;
+  /** Süzgeç yalnız `archive` görünümünde vardır; diğerlerinde adres süzgeçtir. */
+  variant: 'archive' | 'topic' | 'series';
   title: string;
   description: string;
-  showFilters?: boolean;
+  parent?: { label: string; href: string };
+  cover?: string;
+  illustration: string;
+  newsletter: boolean;
 }) {
   const { q, category, tag, series } = result.query;
+  const filtered = variant === 'archive' && Boolean(q || category || tag || series);
+  const offset = (result.page - 1) * result.pageSize;
+  const otherTopics = result.categories.filter((item) => item.slug !== category);
+  const pageNote =
+    result.totalPages > 1 ? `, ${result.page}/${result.totalPages}. sayfa` : '';
 
   return (
-    <main id="blog-content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
-      <header className="max-w-3xl">
-        <p className="text-xs font-black uppercase tracking-[0.18em] text-amber-700 dark:text-amber-400">
-          {eyebrow}
-        </p>
-        <h1 className="mt-3 text-4xl font-black tracking-[-0.045em] text-stone-950 dark:text-white sm:text-5xl">
-          {title}
-        </h1>
-        <p className="mt-4 text-base leading-7 text-stone-600 dark:text-stone-300 sm:text-lg">
+    <main id="blog-content" className="flex-1 pb-10">
+      <BlogPageHead cover={cover} illustration={illustration}>
+        {parent ? (
+          <Link href={parent.href} className="blog-focus-ring blog-chip mb-3">
+            {parent.label}
+          </Link>
+        ) : null}
+        <BlogPageTitle>{title}</BlogPageTitle>
+        <p className="mt-4 max-w-[29rem] text-xl leading-normal text-blog-muted">
           {description}
         </p>
-      </header>
+      </BlogPageHead>
 
-      {showFilters ? (
-        <div className="mt-9">
-          <BlogArchiveFilters
-            action={action}
-            q={q}
-            category={category}
-            tag={tag}
-            series={series}
-            categories={result.categories}
-            tags={result.tags}
-            seriesOptions={result.series}
-          />
-        </div>
-      ) : null}
-
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-4 dark:border-stone-800">
-        <p className="inline-flex items-center gap-2 text-sm font-bold text-stone-700 dark:text-stone-200">
-          <BookOpen className="h-4 w-4 text-amber-600" />
-          {result.total} yazı
-          {result.total > 0 && result.totalPages > 1 ? (
-            <span className="font-medium text-stone-600 dark:text-stone-400">
-              · {result.page}/{result.totalPages}. sayfa
-            </span>
-          ) : null}
-        </p>
-        {q || category || tag || series ? (
-          <p className="inline-flex items-center gap-2 text-xs font-semibold text-stone-600 dark:text-stone-400">
-            <Filter className="h-3.5 w-3.5" /> Etkin filtreler uygulanıyor
-          </p>
+      <div className="blog-container pt-3">
+        {variant === 'archive' ? (
+          <div className="mb-6">
+            <BlogArchiveFilters action={pathname} result={result} />
+          </div>
         ) : null}
+
+        {result.total > 0 ? (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+            <p className="text-xl">
+              <strong>
+                {q ? `“${q}” için ` : ''}
+                {result.total} yazı{pageNote}
+              </strong>
+              {variant === 'series' && result.total > 1
+                ? '. Yazıların sırasıyla okunması önerilir.'
+                : ''}
+            </p>
+            {variant === 'series' && result.page === 1 ? (
+              <Link
+                href={`/blog/${result.posts[0].slug}`}
+                className="blog-focus-ring blog-button blog-button--primary"
+              >
+                İlk yazıyı okuyun
+              </Link>
+            ) : null}
+            {filtered ? (
+              <Link
+                href="/blog/arsiv"
+                className="blog-focus-ring blog-link inline-flex min-h-11 items-center rounded font-bold"
+              >
+                {q ? 'Aramayı temizle' : 'Süzgeçleri temizle'}
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+
+        {result.posts.length ? (
+          variant === 'series' ? (
+            <SeriesPostList posts={result.posts} offset={offset} />
+          ) : (
+            <BlogPostGrid posts={result.posts} headingLevel="h2" />
+          )
+        ) : (
+          <section className="blog-panel p-6 lg:p-9">
+            <h2 className="blog-article-title text-[1.625rem] leading-tight">
+              {filtered ? 'Eşleşen yazı bulunamadı' : 'Yazılar hazırlanıyor'}
+            </h2>
+            <p className="mt-2.5 max-w-[42rem]">
+              {filtered
+                ? 'Arama ifadesini sadeleştirebilir ya da başka bir konu seçebilirsiniz.'
+                : variant === 'topic'
+                  ? 'Bu konuda henüz yayımlanmış bir inceleme bulunmamaktadır. Diğer konuları inceleyebilirsiniz.'
+                  : variant === 'series'
+                    ? 'Bu seride henüz yayımlanmış bir yazı bulunmamaktadır.'
+                    : 'Yayımlandıklarında burada görünecekler.'}
+            </p>
+            {filtered ? (
+              <Link
+                href="/blog/arsiv"
+                className="blog-focus-ring blog-button blog-button--green mt-5"
+              >
+                Bütün yazılar
+              </Link>
+            ) : null}
+          </section>
+        )}
+
+        <BlogPagination
+          pathname={pathname}
+          page={result.page}
+          totalPages={result.totalPages}
+          // Konu sayfasında süzgeç adresin kendisidir; sorguda yinelenirse aynı
+          // sayfa için ikinci bir adres doğar.
+          query={
+            variant === 'archive'
+              ? { q, kategori: category, etiket: tag, seri: series }
+              : {}
+          }
+        />
       </div>
 
-      {result.posts.length ? (
-        <div className="mt-7 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {result.posts.map((post, index) => (
-            <BlogPostCard key={post.id} post={post} priority={index < 3} />
-          ))}
-        </div>
-      ) : (
-        <section className="mt-8 rounded-[2rem] border border-dashed border-stone-300 bg-white px-6 py-16 text-center dark:border-stone-700 dark:bg-stone-900">
-          <SearchX className="mx-auto h-11 w-11 text-amber-600" />
-          <h2 className="mt-5 text-2xl font-black tracking-tight">
-            Eşleşen yazı bulunamadı
-          </h2>
-          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-stone-600 dark:text-stone-300">
-            Arama ifadesini sadeleştirin veya kategori, etiket ve seri
-            filtrelerinden birini kaldırın.
-          </p>
+      {variant === 'topic' && otherTopics.length ? (
+        <section className="blog-container pt-14 lg:pt-16">
+          <BlogSectionHeading heading={category ? 'Diğer konular' : 'Konular'} />
+          <BlogTopicList categories={otherTopics} />
         </section>
-      )}
+      ) : null}
 
-      <BlogPagination
-        pathname={pathname}
-        page={result.page}
-        totalPages={result.totalPages}
-        // Konu sayfasında filtre adresin kendisidir; sorguda yinelenirse aynı
-        // sayfa için ikinci bir adres doğar.
-        query={
-          pathname === action
-            ? { q, kategori: category, etiket: tag, seri: series }
-            : {}
-        }
-      />
+      {newsletter ? (
+        <div className="pt-14 lg:pt-16">
+          <BlogNewsletterCard id="blog-bulten" source="blog-archive" />
+        </div>
+      ) : null}
     </main>
   );
 }
