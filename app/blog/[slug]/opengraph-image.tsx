@@ -70,7 +70,6 @@ export default async function OpenGraphImage({
               color: '#fcd34d',
               fontSize: 24,
               fontWeight: 800,
-              textTransform: 'uppercase',
               letterSpacing: 3,
             }}
           >

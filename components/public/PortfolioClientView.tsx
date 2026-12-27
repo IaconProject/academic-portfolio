@@ -19,9 +19,13 @@ import { HomeAnnouncementPopup } from '@/components/public/HomeAnnouncementPopup
 
 interface PortfolioClientViewProps {
   initialData: PortfolioData;
+  blogPostCount: number;
 }
 
-export const PortfolioClientView: React.FC<PortfolioClientViewProps> = ({ initialData }) => {
+export const PortfolioClientView: React.FC<PortfolioClientViewProps> = ({
+  initialData,
+  blogPostCount,
+}) => {
   const data = initialData;
   const { profile, education, publications, projects, conferences, activities, references, socialLinks } = data;
   const orderedPublications = sortArchiveContent(
@@ -35,7 +39,9 @@ export const PortfolioClientView: React.FC<PortfolioClientViewProps> = ({ initia
     <div className="min-h-screen bg-academic-bg text-academic-ink font-sans antialiased flex flex-col transition-colors duration-300 selection:bg-academic-accent-soft">
       {/* JSON-LD Structured Data for SEO */}
       <JsonLdSchema data={data} />
-      <HomeAnnouncementPopup settings={data.homePopupSettings} />
+      {data.homePopupSettings?.enabled ? (
+        <HomeAnnouncementPopup settings={data.homePopupSettings} />
+      ) : null}
 
       {/* Desktop Navigation Sidebar */}
       <DesktopSidebar
@@ -69,7 +75,10 @@ export const PortfolioClientView: React.FC<PortfolioClientViewProps> = ({ initia
             profile={{ email: profile.email, location: profile.location }}
           />
 
-          <AcademicArchivesSection data={data} />
+          <AcademicArchivesSection
+            data={data}
+            blogPostCount={blogPostCount}
+          />
 
           {/* Minimalist Footer */}
           <footer className="mt-12 border-t border-academic-border py-6 text-center text-xs font-medium text-academic-slate">

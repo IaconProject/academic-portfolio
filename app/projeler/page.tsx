@@ -5,10 +5,11 @@ import { buildSeoMetadata } from '@/lib/seo-metadata';
 import { getSeoExperienceData } from '@/lib/seo-repository';
 import { safeHttpUrl } from '@/lib/url-security';
 import {
-  absoluteUrl,
   buildBreadcrumbJsonLd,
+  buildCollectionJsonLd,
   findSeoPage,
   isContentPublished,
+  projectListNode,
   projectSlug,
   truncateText,
 } from '@/lib/seo';
@@ -59,25 +60,18 @@ export default async function ProjectsArchivePage() {
       eyebrow={pageSeo.presentation?.eyebrow || 'Proje arşivi'}
     >
       <StructuredData
-        value={{
-          '@context': 'https://schema.org',
-          '@type': 'CollectionPage',
-          name: pageSeo.presentation?.heading || pageSeo.title || 'Araştırma Projeleri',
-          description: pageSeo.description,
-          url: absoluteUrl('/projeler'),
-          mainEntity: {
-            '@type': 'ItemList',
-            numberOfItems: projects.length,
-            itemListElement: projects.map((item, index) => ({
-              '@type': 'ListItem',
-              position: index + 1,
-              name: item.title,
-              url: isContentPublished(item.detailStatus, item.publishedAt)
-                ? absoluteUrl(`/projeler/${projectSlug(item)}`)
-                : safeHttpUrl(item.url),
-            })),
+        value={buildCollectionJsonLd(
+          {
+            name:
+              pageSeo.presentation?.heading ||
+              pageSeo.title ||
+              'Araştırma Projeleri',
+            description: pageSeo.description,
+            path: '/projeler',
+            items: projects.map(projectListNode),
           },
-        }}
+          data
+        )}
       />
       <StructuredData
         value={buildBreadcrumbJsonLd([

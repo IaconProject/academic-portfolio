@@ -3,17 +3,22 @@ import { initialPortfolioData } from '../lib/initial-data';
 import { buildSeoMetadata } from '../lib/seo-metadata';
 import {
   absoluteUrl,
+  authorNode,
+  buildCollectionJsonLd,
   buildHomeJsonLd,
   buildPublicationJsonLd,
   buildRobotsTxt,
   createsRedirectLoop,
   findSeoPage,
   getSiteUrl,
+  indexableImageUrl,
   isContentPublished,
   normalizePath,
   normalizeRobotsRules,
   normalizeSitemapConfig,
   normalizeSiteUrl,
+  plainText,
+  publicationListNode,
   runDataSeoAudit,
   slugifyTurkish,
   validSameAs,
@@ -238,6 +243,135 @@ describe('schema ve entity güvenliği', () => {
         0
       )
     ).toBe(audit.score);
+  });
+});
+
+describe('açıklama metni', () => {
+  it('Markdown işaretlerini siler, metin içi tire ve alt çizgiyi korur', () => {
+    expect(
+      plainText(
+        '## 2016-2020 dönemi\n\n- **e-posta** ve `snake_case`\n- [GPT-4](https://example.com)\n\n---\n> *Not*'
+      )
+    ).toBe('2016-2020 dönemi e-posta ve snake_case GPT-4 Not');
+  });
+});
+
+describe('varlık iddialarının doğruluğu', () => {
+  const makale = {
+    id: 'm1',
+    type: 'Akademik Makale',
+    title: 'Örnek Makale',
+    publisher: 'Örnek Dergi',
+    year: '2024',
+  };
+
+  it('kaynağı doğrulanamayan makaleyi ScholarlyArticle saymaz', () => {
+    expect(publicationListNode(makale)).toMatchObject({
+      '@type': 'CreativeWork',
+      publisher: { name: 'Örnek Dergi' },
+    });
+    expect(
+      publicationListNode({ ...makale, doi: '10.1000/xyz' })
+    ).toMatchObject({
+      '@type': 'ScholarlyArticle',
+      url: 'https://doi.org/10.1000/xyz',
+      isPartOf: { '@type': 'Periodical' },
+    });
+  });
+
+  it('eserin tarihini detay sayfasının yayın tarihinden ayırır', () => {
+    const schema = buildPublicationJsonLd(
+      { ...makale, publishedAt: '2026-08-01T00:00:00Z' },
+      initialPortfolioData
+    );
+    expect(schema.datePublished).toBe('2024');
+  });
+
+  it('konuk yazarı site sahibinin kimliğiyle birleştirmez', () => {
+    expect(authorNode('MUHAMMED AKAN', 'Muhammed Akan')).toHaveProperty(
+      '@id',
+      'https://www.muhammedakan.com#person'
+    );
+    expect(authorNode('Konuk Yazar', 'Muhammed Akan')).toEqual({
+      '@type': 'Person',
+      name: 'Konuk Yazar',
+    });
+  });
+
+  it('kurum bağını yalnız süren eğitimden kurar', () => {
+    const person = (isCurrent: boolean) =>
+      buildHomeJsonLd({
+        ...initialPortfolioData,
+        education: initialPortfolioData.education.map((item) => ({
+          ...item,
+          isCurrent,
+        })),
+      })['@graph'].find((item) => item['@type'] === 'Person') as {
+        affiliation?: unknown[];
+      };
+    expect(person(true).affiliation?.length).toBeGreaterThan(0);
+    expect(person(false).affiliation?.length || 0).toBe(0);
+  });
+
+  it('sameAs içinde depo, arama ve bozuk ORCID adreslerini eler', () => {
+    const link = (id: string, url: string) => ({
+      id,
+      platform: 'GitHub' as const,
+      iconName: 'GitHub',
+      url,
+    });
+    const base = {
+      ...initialPortfolioData,
+      seoSettings: {
+        ...initialPortfolioData.seoSettings,
+        orcidUrl: '',
+        scholarUrl: '',
+      },
+    };
+    expect(
+      validSameAs({
+        ...base,
+        socialLinks: [
+          link('1', 'https://github.com/ornek/'),
+          link('2', 'https://github.com/ornek'),
+          link('3', 'https://github.com/ornek/depo'),
+          link('4', 'https://github.com/search'),
+          link('5', 'https://orcid.org/profil'),
+        ],
+      })
+    ).toEqual(['https://github.com/ornek']);
+  });
+
+  it('dizin sayfası öğelerini ayrıntılı düğüm olarak listeler', () => {
+    const schema = buildCollectionJsonLd(
+      {
+        name: 'Akademik Yayınlar',
+        path: '/yayinlar',
+        items: [publicationListNode(makale)],
+      },
+      initialPortfolioData
+    );
+    expect(schema['@graph'][0]).toMatchObject({
+      '@type': 'CollectionPage',
+      mainEntity: {
+        numberOfItems: 1,
+        itemListElement: [{ position: 1, item: { name: 'Örnek Makale' } }],
+      },
+    });
+  });
+});
+
+describe('dizine girebilen görsel adresi', () => {
+  it('Supabase görselini noindex başlığı taşımayan uç noktadan verir', () => {
+    expect(
+      indexableImageUrl('https://proje.supabase.co/storage/v1/a b.png')
+    ).toBe(
+      'https://www.muhammedakan.com/_next/image?url=https%3A%2F%2Fproje.supabase.co%2Fstorage%2Fv1%2Fa%20b.png&w=1200&q=75'
+    );
+    expect(indexableImageUrl('/og.png')).toBe(
+      'https://www.muhammedakan.com/og.png'
+    );
+    expect(indexableImageUrl('data:image/png;base64,AA')).toBeUndefined();
   });
 });
 

@@ -92,7 +92,13 @@ export function BlogArchiveView({
         pathname={pathname}
         page={result.page}
         totalPages={result.totalPages}
-        query={{ q, kategori: category, etiket: tag, seri: series }}
+        // Konu sayfasında filtre adresin kendisidir; sorguda yinelenirse aynı
+        // sayfa için ikinci bir adres doğar.
+        query={
+          pathname === action
+            ? { q, kategori: category, etiket: tag, seri: series }
+            : {}
+        }
       />
     </main>
   );

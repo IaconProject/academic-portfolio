@@ -33,12 +33,6 @@ export async function GET() {
         title: item.title,
         url: absoluteUrl(`/projeler/${projectSlug(item)}`),
       })),
-    ...(data.articles || [])
-      .filter((item) => isContentPublished(item.status, item.publishedAt))
-      .map((item) => ({
-        title: item.title,
-        url: absoluteUrl(`/yazilar/${item.slug}`),
-      })),
   ];
 
   const lines = [
@@ -49,7 +43,7 @@ export async function GET() {
     `Canonical source: ${absoluteUrl('/')}`,
     `Language: tr-TR`,
     '',
-    '## Muhammed Akan kimdir?',
+    `## ${subjectName} kimdir?`,
     '',
     `${subjectName}, ${data.profile.title.toLocaleLowerCase('tr-TR')}. ${plainText(
       data.profile.subtitle
@@ -66,7 +60,8 @@ export async function GET() {
     `- [Biyografi ve akademik özgeçmiş](${absoluteUrl('/')})`,
     `- [Akademik yayınlar](${absoluteUrl('/yayinlar')})`,
     `- [Araştırma projeleri](${absoluteUrl('/projeler')})`,
-    `- [Akademik yazılar](${absoluteUrl('/yazilar')})`,
+    `- [Blog](${absoluteUrl('/blog')})`,
+    `- [Blog RSS akışı](${absoluteUrl('/blog/feed.xml')})`,
     ...(publishedWorks.length
       ? [
           '',

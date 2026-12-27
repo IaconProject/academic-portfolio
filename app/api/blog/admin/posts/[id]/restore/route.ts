@@ -2,7 +2,11 @@ import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { requireBlogIdentity } from '@/lib/blog-auth';
 import { blogAdminError, blogAdminJson } from '@/lib/blog/admin-api';
-import { revalidateBlogPublication } from '@/lib/blog/revalidation';
+import { publishedPostPath } from '@/lib/blog/admin-service';
+import {
+  redirectRenamedBlogPath,
+  revalidateBlogPublication,
+} from '@/lib/blog/revalidation';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +31,7 @@ export async function POST(
     if (revision.error || !revision.data) {
       throw revision.error || new Error('Revision not found');
     }
+    const publishedPath = await publishedPostPath(identity, id);
     const { data, error } = await identity.client.rpc(
       'restore_blog_post_revision',
       { revision_id: revisionId }
@@ -37,7 +42,10 @@ export async function POST(
       .select('slug')
       .eq('id', data as string)
       .maybeSingle();
-    revalidateBlogPublication(post.data?.slug);
+    if (post.data?.slug) {
+      await redirectRenamedBlogPath(publishedPath, `/blog/${post.data.slug}`);
+    }
+    revalidateBlogPublication();
     return blogAdminJson({ id: data, restored: true });
   } catch (error) {
     return blogAdminError(error);

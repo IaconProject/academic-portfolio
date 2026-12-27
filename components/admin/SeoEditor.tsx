@@ -957,7 +957,7 @@ export const SeoEditor: React.FC<SeoEditorProps> = ({
                     <div className="mb-4 flex items-center justify-between gap-3">
                       <Check
                         label="Tarayıcı grubu etkin"
-                        help="Kapalı bir grup robots.txt çıktısına yazılmaz. Ana * grubunu veya AI arama gruplarını kapatmadan önce canlı önizlemede ana sayfanın engellenmediğini doğrulayın."
+                        help="Kapalı bir grup robots.txt çıktısına yazılmaz; bu, botu engellemez, bot * grubunun kurallarına uyar. Bir botu engellemek için grubu açık tutup Disallow alanına / yazın. Ana * grubunu veya AI arama gruplarını kapatmadan önce canlı önizlemede ana sayfanın engellenmediğini doğrulayın."
                         checked={rule.enabled}
                         onChange={(enabled) => updateRobotsRule(rule.id, { enabled })}
                       />

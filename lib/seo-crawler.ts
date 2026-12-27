@@ -1,6 +1,10 @@
 import 'server-only';
 import type { PortfolioData, SeoAuditIssue, SeoAuditResult } from './types';
 import {
+  getAllPublishedBlogPosts,
+  isBlogStorageReady,
+} from './blog/repository';
+import {
   absoluteUrl,
   getSiteUrl,
   isContentPublished,
@@ -15,6 +19,7 @@ interface CrawledPage {
   title: string;
   description: string;
   canonical: string;
+  noindex: boolean;
   h1Count: number;
   internalLinks: string[];
 }
@@ -23,13 +28,13 @@ function firstMatch(html: string, expression: RegExp): string {
   return html.match(expression)?.[1]?.trim() || '';
 }
 
-function registeredPaths(data: PortfolioData): string[] {
+function registeredPaths(data: PortfolioData, blogSlugs: string[]): string[] {
   return Array.from(
     new Set([
       '/',
       '/yayinlar',
       '/projeler',
-      '/yazilar',
+      '/blog',
       '/gizlilik',
       ...data.publications
         .filter((item) => isContentPublished(item.detailStatus, item.publishedAt))
@@ -37,9 +42,7 @@ function registeredPaths(data: PortfolioData): string[] {
       ...data.projects
         .filter((item) => isContentPublished(item.detailStatus, item.publishedAt))
         .map((item) => `/projeler/${projectSlug(item)}`),
-      ...(data.articles || [])
-        .filter((item) => isContentPublished(item.status, item.publishedAt))
-        .map((item) => `/yazilar/${item.slug}`),
+      ...blogSlugs.map((slug) => `/blog/${slug}`),
     ])
   ).slice(0, 60);
 }
@@ -63,7 +66,25 @@ export async function runLiveSeoAudit(
 ): Promise<SeoAuditResult> {
   const issues: SeoAuditIssue[] = [...baseline.issues];
   const crawled: CrawledPage[] = [];
-  const paths = registeredPaths(data);
+  const [blogReady, blogPosts] = await Promise.all([
+    isBlogStorageReady(),
+    getAllPublishedBlogPosts(),
+  ]);
+  const paths = registeredPaths(
+    data,
+    blogPosts.map((post) => post.slug)
+  );
+  if (!blogReady) {
+    issues.push({
+      code: 'blog-storage-missing',
+      severity: 'critical',
+      category: 'content',
+      title: 'Blog veritabanı kurulmamış',
+      detail:
+        'Blog tabloları bulunamadı. supabase/migrations altındaki blog migration dosyaları uygulanmadan yazı kaydedilemez ve yayınlanamaz.',
+      path: '/blog',
+    });
+  }
 
   for (let index = 0; index < paths.length; index += 5) {
     const batch = paths.slice(index, index + 5);
@@ -98,6 +119,10 @@ export async function runLiveSeoAudit(
             html,
             /<meta[^>]+content=["']([^"']*)["'][^>]+name=["']description["'][^>]*>/i
           );
+          const robotsMeta = (html.match(/<meta\b[^>]*>/gi) || []).filter(
+            (tag) => /\bname=["']robots["']/i.test(tag)
+          );
+          const noindex = robotsMeta.some((tag) => /noindex/i.test(tag));
           const h1Count = (html.match(/<h1\b/gi) || []).length;
           const internalLinks = Array.from(
             html.matchAll(/<a\b[^>]+href=["']([^"']+)["'][^>]*>/gi)
@@ -120,10 +145,11 @@ export async function runLiveSeoAudit(
             title,
             description,
             canonical,
+            noindex,
             h1Count,
             internalLinks,
           });
-          if (!canonical) {
+          if (!canonical && !noindex) {
             issues.push({
               code: `canonical-missing-${path}`,
               severity: 'critical',
@@ -132,7 +158,7 @@ export async function runLiveSeoAudit(
               detail: `${path} sayfasında canonical bulunamadı.`,
               path,
             });
-          } else {
+          } else if (canonical) {
             try {
               const canonicalUrl = new URL(canonical, getSiteUrl());
               if (canonicalUrl.origin === new URL(getSiteUrl()).origin) {
@@ -180,13 +206,14 @@ export async function runLiveSeoAudit(
             });
           }
           const images = html.match(/<img\b[^>]*>/gi) || [];
-          if (images.some((image) => !/\balt=["'][^"']+["']/i.test(image))) {
+          // Boş `alt`, dekoratif görsel için doğru kullanımdır.
+          if (images.some((image) => !/\balt=/i.test(image))) {
             issues.push({
               code: `image-alt-${path}`,
               severity: 'warning',
               category: 'content',
               title: 'Görsel alt metni eksik',
-              detail: `${path} sayfasında boş veya eksik alt metinli görsel var.`,
+              detail: `${path} sayfasında alt özniteliği olmayan görsel var.`,
               path,
             });
           }
@@ -273,6 +300,15 @@ export async function runLiveSeoAudit(
               detail: `${path} bağlantısı HTTP ${status} döndürüyor.`,
               path,
             });
+          } else if (status >= 300) {
+            issues.push({
+              code: `redirected-internal-${path}`,
+              severity: 'warning',
+              category: 'content',
+              title: 'Dahili bağlantı yönlendirmeye gidiyor',
+              detail: `${path} HTTP ${status} döndürüyor; bağlantıyı doğrudan yeni adrese verin.`,
+              path,
+            });
           }
         } catch {
           issues.push({
@@ -292,7 +328,12 @@ export async function runLiveSeoAudit(
     const sitemapResponse = await fetchText('/sitemap.xml');
     const sitemap = await sitemapResponse.text();
     crawled
-      .filter((page) => page.path !== '/gizlilik')
+      // Dizin dışı veya aslı başka adreste olan sayfa sitemap'te olmamalıdır.
+      .filter(
+        (page) =>
+          !page.noindex &&
+          (!page.canonical || page.canonical === absoluteUrl(page.path))
+      )
       .forEach((page) => {
         if (!sitemap.includes(`<loc>${absoluteUrl(page.path)}</loc>`)) {
           issues.push({
@@ -324,5 +365,6 @@ export async function runLiveSeoAudit(
     categoryScores,
     issues: deduplicated,
     checkedAt: new Date().toISOString(),
+    checkedUrls: [...paths, '/sitemap.xml'],
   };
 }

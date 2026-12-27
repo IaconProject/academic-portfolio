@@ -2,8 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireBlogIdentity } from '@/lib/blog-auth';
 import { blogAdminError, blogAdminJson } from '@/lib/blog/admin-api';
 import { blogPostInputSchema } from '@/lib/blog/admin-schema';
-import { persistBlogPost } from '@/lib/blog/admin-service';
-import { revalidateBlogPublication } from '@/lib/blog/revalidation';
+import { persistBlogPost, publishedPostPath } from '@/lib/blog/admin-service';
+import {
+  redirectRenamedBlogPath,
+  revalidateBlogPublication,
+} from '@/lib/blog/revalidation';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,8 +78,10 @@ export async function PATCH(request: NextRequest, { params }: RouteProps) {
       roles: ['owner', 'editor', 'author'],
     });
     const input = blogPostInputSchema.parse(await request.json());
+    const publishedPath = await publishedPostPath(identity, id);
     const result = await persistBlogPost(identity, input, id);
-    revalidateBlogPublication(input.slug);
+    await redirectRenamedBlogPath(publishedPath, `/blog/${input.slug}`);
+    revalidateBlogPublication();
     return blogAdminJson(result);
   } catch (error) {
     return blogAdminError(error);
@@ -89,18 +94,12 @@ export async function DELETE(_request: NextRequest, { params }: RouteProps) {
     const identity = await requireBlogIdentity({
       roles: ['owner', 'editor', 'author'],
     });
-    const previous = await identity.client
-      .from('blog_posts')
-      .select('slug')
-      .eq('id', id)
-      .maybeSingle();
-    if (previous.error) throw previous.error;
     const { error } = await identity.client
       .from('blog_posts')
       .delete()
       .eq('id', id);
     if (error) throw error;
-    revalidateBlogPublication(previous.data?.slug);
+    revalidateBlogPublication();
     return blogAdminJson({ deleted: true });
   } catch (error) {
     return blogAdminError(error);

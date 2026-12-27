@@ -16,7 +16,7 @@ import {
 
 interface MobileHeaderProps {
   pageContext?: 'home' | 'subpage';
-  currentArchive?: '/yayinlar' | '/projeler' | '/yazilar';
+  currentArchive?: '/yayinlar' | '/projeler';
 }
 
 const sectionItems = [
@@ -33,7 +33,7 @@ const sectionItems = [
 const archiveItems = [
   { href: '/yayinlar' as const, label: 'Tüm yayınlar', icon: BookOpen },
   { href: '/projeler' as const, label: 'Tüm projeler', icon: GitBranch },
-  { href: '/yazilar' as const, label: 'Akademik yazılar', icon: FileText },
+  { href: '/blog/arsiv' as const, label: 'Akademik yazılar', icon: FileText },
 ];
 
 export const MobileHeader: React.FC<MobileHeaderProps> = ({

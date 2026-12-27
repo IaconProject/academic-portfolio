@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { assertRead } from '@/lib/supabase/read-errors';
 import { initialPortfolioData } from '@/lib/initial-data';
 import { PortfolioData } from '@/lib/types';
 import {
@@ -62,6 +63,15 @@ function sanitizePublicData(data: PortfolioData): PortfolioData {
   };
 }
 
+async function readCmsRows(table: string, ordered = true): Promise<any[]> {
+  const query = supabase!.from(table).select('*');
+  const { data, error } = await (ordered
+    ? query.order('created_at', { ascending: true })
+    : query.limit(1));
+  assertRead(error, table);
+  return data || [];
+}
+
 export async function GET(request: Request) {
   if (!validateAdminSession(request)) {
     return NextResponse.json(
@@ -73,11 +83,12 @@ export async function GET(request: Request) {
 
   if (isSupabaseConfigured && supabase) {
     try {
-      const { data: profileRows } = await supabase
+      const { data: profileRows, error: profileError } = await supabase
         .from('public_profile')
         .select('*')
         .order('updated_at', { ascending: false })
         .limit(1);
+      assertRead(profileError, 'public_profile');
 
       const profileData = profileRows && profileRows.length > 0 ? profileRows[0] : null;
       const { data: credRows } = await supabase.from('admin_credentials').select('email').limit(1);
@@ -86,14 +97,25 @@ export async function GET(request: Request) {
       const notifData = notifRows && notifRows.length > 0 ? notifRows[0] : null;
 
       if (profileData || credData) {
-        const { data: eduData } = await supabase.from('education').select('*').order('created_at', { ascending: true });
-        const { data: pubData } = await supabase.from('publications').select('*').order('created_at', { ascending: true });
-        const { data: projData } = await supabase.from('projects').select('*').order('created_at', { ascending: true });
-        const { data: confData } = await supabase.from('conferences').select('*').order('created_at', { ascending: true });
-        const { data: actData } = await supabase.from('activities').select('*').order('created_at', { ascending: true });
-        const { data: refData } = await supabase.from('references_list').select('*').order('created_at', { ascending: true });
-        const { data: socData } = await supabase.from('social_links').select('*').order('created_at', { ascending: true });
-        const { data: seoRows } = await supabase.from('seo_settings').select('*').limit(1);
+        const [
+          eduData,
+          pubData,
+          projData,
+          confData,
+          actData,
+          refData,
+          socData,
+          seoRows,
+        ] = await Promise.all([
+          readCmsRows('education'),
+          readCmsRows('publications'),
+          readCmsRows('projects'),
+          readCmsRows('conferences'),
+          readCmsRows('activities'),
+          readCmsRows('references_list'),
+          readCmsRows('social_links'),
+          readCmsRows('seo_settings', false),
+        ]);
         const seoData = seoRows && seoRows.length > 0 ? seoRows[0] : null;
 
         const fetchedData: PortfolioData = {
@@ -108,7 +130,7 @@ export async function GET(request: Request) {
             cvUrl: profileData.cv_url || '#',
             updatedAt: profileData.updated_at || undefined,
           } : currentTmp.profile,
-          education: (eduData && eduData.length > 0) ? eduData.map((e: any) => ({
+          education: eduData.map((e: any) => ({
             id: e.id,
             degree: e.degree,
             institution: e.institution,
@@ -116,8 +138,8 @@ export async function GET(request: Request) {
             status: e.status,
             description: e.description,
             isCurrent: e.is_current,
-          })) : currentTmp.education,
-          publications: (pubData && pubData.length > 0) ? pubData.map((p: any) => ({
+          })),
+          publications: pubData.map((p: any) => ({
             id: p.id,
             type: p.type,
             title: p.title,
@@ -137,8 +159,8 @@ export async function GET(request: Request) {
             sortOrder: p.sort_order ?? 0,
             publishedAt: p.published_at,
             updatedAt: p.updated_at || p.created_at,
-          })) : currentTmp.publications,
-          projects: (projData && projData.length > 0) ? projData.map((pr: any) => ({
+          })),
+          projects: projData.map((pr: any) => ({
             id: pr.id,
             title: pr.title,
             description: pr.description,
@@ -158,23 +180,23 @@ export async function GET(request: Request) {
             sortOrder: pr.sort_order ?? 0,
             publishedAt: pr.published_at,
             updatedAt: pr.updated_at || pr.created_at,
-          })) : currentTmp.projects,
-          conferences: (confData && confData.length > 0) ? confData.map((c: any) => ({
+          })),
+          conferences: confData.map((c: any) => ({
             id: c.id,
             title: c.title,
             eventName: c.event_name,
             location: c.location,
             year: c.year,
             role: c.role,
-          })) : currentTmp.conferences,
-          activities: (actData && actData.length > 0) ? actData.map((a: any) => ({
+          })),
+          activities: actData.map((a: any) => ({
             id: a.id,
             title: a.title,
             organization: a.organization,
             years: a.years,
             description: a.description,
-          })) : currentTmp.activities,
-          references: (refData && refData.length > 0) ? refData.map((r: any) => ({
+          })),
+          references: refData.map((r: any) => ({
             id: r.id,
             name: r.name,
             title: r.title,
@@ -182,13 +204,13 @@ export async function GET(request: Request) {
             email: r.email,
             phone: r.phone,
             isFeatured: r.is_featured ?? true,
-          })) : currentTmp.references,
-          socialLinks: (socData && socData.length > 0) ? socData.map((s: any) => ({
+          })),
+          socialLinks: socData.map((s: any) => ({
             id: s.id,
             platform: s.platform,
             url: s.url,
             iconName: s.icon_name || s.platform,
-          })) : currentTmp.socialLinks,
+          })),
           seoSettings: seoData ? {
             metaTitle: seoData.meta_title,
             metaDescription: seoData.meta_description,
@@ -226,7 +248,19 @@ export async function GET(request: Request) {
         });
       }
     } catch (e) {
-      console.warn('Supabase fetch error, returning tmp store:', e);
+      // Örnek veriyi döndürmek, sonraki "Kaydet"in onu gerçek içeriğin
+      // üzerine yazmasına yol açar.
+      console.error('Supabase fetch error:', e);
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'CMS_READ_FAILED',
+            message: 'İçerik veritabanından okunamadı.',
+          },
+        },
+        { status: 503 }
+      );
     }
   }
 
@@ -467,8 +501,10 @@ export async function POST(request: Request) {
             updated_at: new Date().toISOString(),
           });
 
+          // Listeler silinip yeniden yazılır; yalnız istemcinin gönderdikleri
+          // eşitlenir, `currentTmp` içindeki örnek veri asla yazılmaz.
           // Education Sync
-          if (Array.isArray(updatedData.education)) {
+          if (Array.isArray(body.education)) {
             await supabase.from('education').delete().neq('id', '00000000-0000-0000-0000-000000000000');
             if (updatedData.education.length > 0) {
               await supabase.from('education').insert(
@@ -485,7 +521,7 @@ export async function POST(request: Request) {
           }
 
           // Conferences Sync
-          if (Array.isArray(updatedData.conferences)) {
+          if (Array.isArray(body.conferences)) {
             await supabase.from('conferences').delete().neq('id', '00000000-0000-0000-0000-000000000000');
             if (updatedData.conferences.length > 0) {
               await supabase.from('conferences').insert(
@@ -501,7 +537,7 @@ export async function POST(request: Request) {
           }
 
           // Activities Sync
-          if (Array.isArray(updatedData.activities)) {
+          if (Array.isArray(body.activities)) {
             await supabase.from('activities').delete().neq('id', '00000000-0000-0000-0000-000000000000');
             if (updatedData.activities.length > 0) {
               await supabase.from('activities').insert(
@@ -516,7 +552,7 @@ export async function POST(request: Request) {
           }
 
           // References Sync
-          if (Array.isArray(updatedData.references)) {
+          if (Array.isArray(body.references)) {
             await supabase.from('references_list').delete().neq('id', '00000000-0000-0000-0000-000000000000');
             if (updatedData.references.length > 0) {
               await supabase.from('references_list').insert(
@@ -533,7 +569,7 @@ export async function POST(request: Request) {
           }
 
           // Social Links Sync
-          if (Array.isArray(updatedData.socialLinks)) {
+          if (Array.isArray(body.socialLinks)) {
             await supabase.from('social_links').delete().neq('id', '00000000-0000-0000-0000-000000000000');
             if (updatedData.socialLinks.length > 0) {
               await supabase.from('social_links').insert(

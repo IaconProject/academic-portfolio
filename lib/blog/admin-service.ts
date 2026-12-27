@@ -4,6 +4,40 @@ import type { BlogIdentity } from '@/lib/blog-auth';
 import { prepareBlogDocument } from './document';
 import type { BlogPostInput } from './admin-schema';
 
+/**
+ * Herkese açık sorgular `published_at <= now()` ister. Zamanlanmış yazının
+ * yayın anı `scheduled_for`'dur; zamanlamadan vazgeçilip yayınlanan yazıda ise
+ * ileri tarih kalırsa panel "yayında" derken sayfa 404 döner.
+ */
+export function resolvePublishedAt(
+  input: Pick<BlogPostInput, 'status' | 'publishedAt' | 'scheduledFor'>,
+  now = new Date()
+): string {
+  if (input.status === 'scheduled') return input.scheduledFor || '';
+  const publishedAt = input.publishedAt || '';
+  if (!publishedAt || new Date(publishedAt) <= now) return publishedAt;
+  return input.status === 'published' ? now.toISOString() : '';
+}
+
+/** Yazı şu an ziyaretçiye açıksa adresini, değilse `undefined` döner. */
+export async function publishedPostPath(
+  identity: BlogIdentity,
+  id: string
+): Promise<string | undefined> {
+  const { data, error } = await identity.client
+    .from('blog_posts')
+    .select('slug, status, scheduled_for')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) throw error;
+  const live =
+    data?.status === 'published' ||
+    (data?.status === 'scheduled' &&
+      Boolean(data.scheduled_for) &&
+      new Date(data.scheduled_for) <= new Date());
+  return data && live ? `/blog/${data.slug}` : undefined;
+}
+
 export async function persistBlogPost(
   identity: BlogIdentity,
   input: BlogPostInput,
@@ -52,7 +86,7 @@ export async function persistBlogPost(
     allow_indexing: input.allowIndexing,
     word_count: prepared.wordCount,
     reading_minutes: prepared.readingMinutes,
-    published_at: input.publishedAt || '',
+    published_at: resolvePublishedAt(input),
     scheduled_for: input.scheduledFor || '',
     change_summary: input.changeSummary,
   };

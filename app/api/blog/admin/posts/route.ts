@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
     });
     const input = blogPostInputSchema.parse(await request.json());
     const result = await persistBlogPost(identity, input);
-    revalidateBlogPublication(input.slug);
+    revalidateBlogPublication();
     return blogAdminJson(result, 201);
   } catch (error) {
     return blogAdminError(error);

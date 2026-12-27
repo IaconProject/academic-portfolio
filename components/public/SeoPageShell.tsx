@@ -11,7 +11,7 @@ interface SeoPageShellProps {
   description?: string;
   eyebrow?: string;
   breadcrumbs?: Array<{ label: string; href: string }>;
-  currentArchive?: '/yayinlar' | '/projeler' | '/yazilar';
+  currentArchive?: '/yayinlar' | '/projeler';
   children: React.ReactNode;
 }
 

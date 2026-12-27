@@ -2,12 +2,21 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { BlogArchiveView } from '@/components/blog/BlogArchiveView';
 import { BlogJsonLd } from '@/components/blog/BlogJsonLd';
-import { getBlogArchive, getBlogChrome } from '@/lib/blog/repository';
+import { redirectOrNotFound } from '@/lib/blog/not-found';
+import {
+  getBlogArchive,
+  getBlogChrome,
+  getBlogIndexStats,
+} from '@/lib/blog/repository';
 import { positivePage, type BlogSearchParams } from '@/lib/blog/query';
 import {
+  blogPostListNode,
   breadcrumbJsonLd,
-  blogRobots,
+  buildBlogMetadata,
+  hasIndexablePosts,
   itemListJsonLd,
+  pagedPath,
+  pagedTitle,
 } from '@/lib/blog/seo';
 
 export const revalidate = 300;
@@ -23,32 +32,27 @@ async function categoryData(slug: string, page = 1) {
   return { result, category };
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { slug } = await params;
-  const [{ category }, { settings }] = await Promise.all([
-    categoryData(slug),
+export async function generateMetadata({
+  params,
+  searchParams,
+}: PageProps): Promise<Metadata> {
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
+  const page = positivePage(query.sayfa);
+  const [{ category }, chrome, stats] = await Promise.all([
+    categoryData(slug, page),
     getBlogChrome(),
+    getBlogIndexStats(),
   ]);
-  if (!category) return { robots: { index: false, follow: false } };
-  const title = category.seoTitle || category.name;
-  const description =
-    category.seoDescription ||
-    category.description ||
-    `${category.name} konusundaki kaynaklı teknoloji yazıları.`;
-  return {
-    title,
-    description,
-    alternates: { canonical: `/blog/kategori/${category.slug}` },
-    robots: blogRobots(settings),
-    openGraph: {
-      type: 'website',
-      url: `/blog/kategori/${category.slug}`,
-      title,
-      description,
-      siteName: settings.siteName,
-      locale: 'tr_TR',
-    },
-  };
+  if (!category) return {};
+  return buildBlogMetadata(chrome, {
+    title: pagedTitle(category.seoTitle || category.name, page),
+    description:
+      category.seoDescription ||
+      category.description ||
+      `${category.name} konusundaki kaynaklı teknoloji yazıları.`,
+    canonical: pagedPath(`/blog/kategori/${category.slug}`, page),
+    index: hasIndexablePosts(stats.categories[category.id]),
+  });
 }
 
 export default async function BlogCategoryPage({
@@ -56,11 +60,12 @@ export default async function BlogCategoryPage({
   searchParams,
 }: PageProps) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
-  const { result, category } = await categoryData(
-    slug,
-    positivePage(query.sayfa)
-  );
-  if (!category) notFound();
+  const [{ result, category }, { settings }] = await Promise.all([
+    categoryData(slug, positivePage(query.sayfa)),
+    getBlogChrome(),
+  ]);
+  if (!category) return redirectOrNotFound(`/blog/kategori/${slug}`);
+  if (result.outOfRange) notFound();
   const description =
     category.description ||
     `${category.name} alanındaki kavramları ve teknolojileri temelden açıklayan yazılar.`;
@@ -69,12 +74,19 @@ export default async function BlogCategoryPage({
   return (
     <>
       <BlogJsonLd
-        data={itemListJsonLd(category.name, description, path, result.posts)}
+        data={itemListJsonLd(settings, {
+          name: category.name,
+          description,
+          path: pagedPath(path, result.page),
+          items: result.posts.map((post) =>
+            blogPostListNode(post, settings.authorName),
+          ),
+          offset: (result.page - 1) * result.pageSize,
+        })}
       />
       <BlogJsonLd
         data={breadcrumbJsonLd([
           { name: 'Blog', path: '/blog' },
-          { name: 'Kategoriler', path: '/blog/arsiv' },
           { name: category.name, path },
         ])}
       />

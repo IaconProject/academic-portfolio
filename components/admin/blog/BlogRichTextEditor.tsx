@@ -160,7 +160,8 @@ function EditorToolbar({ editor }: { editor: Editor }) {
       return;
     }
     let href = value.trim();
-    if (!/^(https?:|mailto:)/i.test(href)) href = `https://${href}`;
+    // Site içi yol (/blog/…) ve sayfa içi çapa (#…) olduğu gibi kalmalı.
+    if (!/^(?:https?:|mailto:|\/(?!\/)|#)/i.test(href)) href = `https://${href}`;
     editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
   }
 

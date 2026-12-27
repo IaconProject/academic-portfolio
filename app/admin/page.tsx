@@ -143,6 +143,10 @@ function AdminDashboardContent() {
     // Sync from Supabase
     fetchPortfolioFromSupabase().then((remote) => {
       if (remote) setData(remote);
+      else
+        toast.error(
+          'Güncel içerik sunucudan okunamadı. Sayfayı yenilemeden kaydetmeyin.'
+        );
     });
 
     // Check unread messages count

@@ -2,8 +2,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Eye } from 'lucide-react';
 import { BlogCover } from '@/components/blog/BlogCover';
-import { BlogMathRenderer } from '@/components/blog/BlogMathRenderer';
 import { renderBlogContentHtml } from '@/lib/blog/content';
+import { renderBlogMath } from '@/lib/blog/math';
 import { requireBlogIdentity } from '@/lib/blog-auth';
 
 export const dynamic = 'force-dynamic';
@@ -33,7 +33,6 @@ export default async function BlogDraftPreviewPage({
 
   return (
     <main className="mx-auto max-w-5xl" data-blog-article>
-      <BlogMathRenderer />
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-100 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
         <p className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em]">
           <Eye className="h-4 w-4" /> Yönetici önizlemesi · indekslenmez
@@ -76,9 +75,11 @@ export default async function BlogDraftPreviewPage({
         <div
           className="blog-prose px-5 py-10 sm:px-10 sm:py-14"
           dangerouslySetInnerHTML={{
-            __html: renderBlogContentHtml(
-              post.content_html || '',
-              post.content_text || ''
+            __html: renderBlogMath(
+              renderBlogContentHtml(
+                post.content_html || '',
+                post.content_text || ''
+              )
             ),
           }}
         />
