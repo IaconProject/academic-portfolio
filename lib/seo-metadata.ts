@@ -82,6 +82,8 @@ export function buildSeoMetadata({
     settings.allowIndexing &&
     page.index &&
     !forceNoIndex;
+  // Dizin dışı bir sayfanın (gizlilik gibi) bağlantıları izlenebilir kalmalı.
+  const follow = production && settings.allowIndexing && page.follow;
   const keywords = Array.from(
     new Set(
       [
@@ -113,11 +115,11 @@ export function buildSeoMetadata({
     },
     robots: {
       index,
-      follow: index && page.follow,
+      follow,
       nocache: !index,
       googleBot: {
         index,
-        follow: index && page.follow,
+        follow,
         'max-image-preview': 'large',
         'max-snippet': -1,
         'max-video-preview': -1,

@@ -95,6 +95,8 @@ export interface BlogPostSummary {
   isFeatured: boolean;
   isPinned: boolean;
   allowIndexing: boolean;
+  /** Yazının aslı başka bir adresteyse o adres. */
+  canonicalUrl?: string;
   publishedAt?: string;
   updatedAt?: string;
   readingMinutes: number;
@@ -109,7 +111,6 @@ export interface BlogPost extends BlogPostSummary {
     text: string;
     level: number;
   }>;
-  canonicalUrl?: string;
   seoTitle?: string;
   seoDescription?: string;
   focusKeyword?: string;
@@ -138,6 +139,8 @@ export interface BlogHomeSection {
 
 export interface BlogChromeData {
   settings: BlogSettings;
+  /** Ortam, global SEO ayarı ve blog ayarı birlikte indekslemeye izin veriyor mu? */
+  indexable: boolean;
   navigation: BlogNavigationItem[];
 }
 
@@ -147,6 +150,19 @@ export interface BlogHomeData extends BlogChromeData {
   latestPosts: BlogPostSummary[];
   categories: BlogCategory[];
   series: BlogSeries[];
+}
+
+/** Bir konu sayfasının dizine girip girmeyeceğini belirleyen özet. */
+export interface BlogTopicStats {
+  postCount: number;
+  lastModified?: string;
+}
+
+export interface BlogIndexStats {
+  posts: BlogTopicStats;
+  categories: Record<string, BlogTopicStats>;
+  tags: Record<string, BlogTopicStats>;
+  series: Record<string, BlogTopicStats>;
 }
 
 export interface BlogArchiveQuery {
@@ -168,4 +184,6 @@ export interface BlogArchiveResult {
   pageSize: number;
   total: number;
   totalPages: number;
+  /** İstenen sayfa var olandan büyük: 404 dönmelidir. */
+  outOfRange: boolean;
 }

@@ -3,51 +3,31 @@ import { IBM_Plex_Sans, Source_Serif_4 } from 'next/font/google';
 import { BlogFooter } from '@/components/blog/BlogFooter';
 import { BlogHeader } from '@/components/blog/BlogHeader';
 import { getBlogChrome } from '@/lib/blog/repository';
-import { blogRobots } from '@/lib/blog/seo';
 
 export const revalidate = 300;
 
+// `subsets` yalnız ön yüklenecek dosyaları seçer: Türkçe metnin çoğu temel
+// `latin` dosyasından, ğ/ş/ı/İ ise `latin-ext` dosyasından gelir.
 const blogSans = IBM_Plex_Sans({
-  subsets: ['latin-ext'],
+  subsets: ['latin', 'latin-ext'],
   display: 'swap',
   variable: '--font-blog-sans',
 });
 
 const blogSerif = Source_Serif_4({
-  subsets: ['latin-ext'],
+  subsets: ['latin', 'latin-ext'],
   display: 'swap',
   variable: '--font-blog-serif',
 });
 
+// Canonical, robots ve sosyal kart alanları burada verilmez: alt sayfalar ve
+// 404 yanıtları /blog'un adresini miras alırdı. Bkz. `buildBlogMetadata`.
 export async function generateMetadata(): Promise<Metadata> {
   const { settings } = await getBlogChrome();
   return {
     title: {
       default: settings.siteName,
       template: `%s | ${settings.siteName}`,
-    },
-    description: settings.description,
-    alternates: {
-      canonical: '/blog',
-      types: {
-        'application/rss+xml': '/blog/feed.xml',
-      },
-    },
-    robots: blogRobots(settings),
-    openGraph: {
-      type: 'website',
-      locale: 'tr_TR',
-      url: '/blog',
-      siteName: settings.siteName,
-      title: settings.siteName,
-      description: settings.description,
-      images: [{ url: '/og.png', alt: settings.siteName }],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: settings.siteName,
-      description: settings.description,
-      images: ['/og.png'],
     },
   };
 }

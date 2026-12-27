@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
+import 'katex/dist/katex.min.css';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import {
   BlogReadingProgress,
   BlogShareButton,
@@ -8,16 +8,28 @@ import {
 import { BlogCover } from '@/components/blog/BlogCover';
 import { BlogJsonLd } from '@/components/blog/BlogJsonLd';
 import { BlogNewsletterForm } from '@/components/blog/BlogNewsletterForm';
-import { BlogMathRenderer } from '@/components/blog/BlogMathRenderer';
 import { BlogPostCard } from '@/components/blog/BlogPostCard';
 import { BlogPostAnalytics } from '@/components/blog/BlogPostAnalytics';
 import { renderBlogContentHtml } from '@/lib/blog/content';
+import { renderBlogMath } from '@/lib/blog/math';
+import { redirectOrNotFound } from '@/lib/blog/not-found';
 import { getBlogChrome, getBlogPostBySlug } from '@/lib/blog/repository';
-import { breadcrumbJsonLd, blogRobots } from '@/lib/blog/seo';
-import { absoluteUrl } from '@/lib/seo';
+import { breadcrumbJsonLd, buildBlogMetadata } from '@/lib/blog/seo';
+import {
+  absoluteUrl,
+  authorNode,
+  indexableImageUrl,
+  personNode,
+} from '@/lib/seo';
+import type { BlogPost } from '@/lib/blog/types';
 import { safeHttpUrl } from '@/lib/url-security';
 
 export const revalidate = 300;
+
+/** Yazılar ilk istekte üretilip önbelleğe alınır; boş liste ISR'yi açar. */
+export function generateStaticParams() {
+  return [];
+}
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -32,49 +44,56 @@ const dateFormatter = new Intl.DateTimeFormat('tr-TR', {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const [post, { settings }] = await Promise.all([
+  const [post, chrome] = await Promise.all([
     getBlogPostBySlug(slug),
     getBlogChrome(),
   ]);
-  if (!post) return { robots: { index: false, follow: false } };
+  if (!post) return {};
 
-  const title = post.seoTitle || post.title;
-  const description = post.seoDescription || post.excerpt;
   const canonical = safeHttpUrl(post.canonicalUrl) || `/blog/${post.slug}`;
   const cover = safeHttpUrl(post.coverImageUrl);
   return {
-    title,
-    description,
-    authors: [{ name: post.authorName, url: '/' }],
+    ...buildBlogMetadata(chrome, {
+      title: post.seoTitle || post.title,
+      description: post.seoDescription || post.excerpt,
+      canonical,
+      index: post.allowIndexing,
+      keywords: postKeywords(post),
+      image: cover ? { url: cover, alt: post.coverImageAlt } : 'file',
+      article: {
+        publishedTime: post.publishedAt,
+        modifiedTime: post.updatedAt,
+        authors: [post.authorName],
+        section: post.category?.name,
+        tags: post.tags.map((tag) => tag.name),
+      },
+    }),
+    authors: [
+      post.authorName === chrome.settings.authorName
+        ? { name: post.authorName, url: absoluteUrl('/') }
+        : { name: post.authorName },
+    ],
     category: post.category?.name,
-    keywords: [
-      post.focusKeyword,
-      ...post.relatedKeywords,
-      ...post.tags.map((tag) => tag.name),
-    ].filter((value): value is string => Boolean(value)),
-    alternates: { canonical },
-    robots: blogRobots(settings, post.allowIndexing),
-    openGraph: {
-      type: 'article',
-      locale: 'tr_TR',
-      url: canonical,
-      siteName: settings.siteName,
-      title,
-      description,
-      publishedTime: post.publishedAt,
-      modifiedTime: post.updatedAt,
-      authors: [post.authorName],
-      section: post.category?.name,
-      tags: post.tags.map((tag) => tag.name),
-      images: cover ? [{ url: cover, alt: post.coverImageAlt }] : undefined,
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: cover ? [cover] : undefined,
-    },
   };
+}
+
+function postKeywords(post: BlogPost): string[] {
+  return Array.from(
+    new Set(
+      [
+        post.focusKeyword,
+        ...post.relatedKeywords,
+        ...post.tags.map((tag) => tag.name),
+      ].filter((value): value is string => Boolean(value))
+    )
+  );
+}
+
+/** Yazı yayından en az bir gün sonra değiştiyse güncelleme tarihi gösterilir. */
+function revisedAt(post: BlogPost): string | undefined {
+  if (!post.updatedAt || !post.publishedAt) return undefined;
+  const elapsed = Date.parse(post.updatedAt) - Date.parse(post.publishedAt);
+  return elapsed >= 24 * 60 * 60 * 1000 ? post.updatedAt : undefined;
 }
 
 function sourceUrl(url?: string, doi?: string) {
@@ -108,12 +127,15 @@ export default async function BlogPostPage({ params }: PageProps) {
     getBlogPostBySlug(slug),
     getBlogChrome(),
   ]);
-  if (!post) notFound();
+  if (!post) return redirectOrNotFound(`/blog/${slug}`);
 
   const path = `/blog/${post.slug}`;
   const canonical = safeHttpUrl(post.canonicalUrl) || absoluteUrl(path);
   const description = post.seoDescription || post.excerpt;
-  const contentHtml = renderBlogContentHtml(post.contentHtml, post.contentText);
+  const contentHtml = renderBlogMath(
+    renderBlogContentHtml(post.contentHtml, post.contentText)
+  );
+  const updatedAt = revisedAt(post);
   const dek = post.subtitle || post.excerpt;
   const toc = post.tableOfContents.filter(
     (item) =>
@@ -124,55 +146,55 @@ export default async function BlogPostPage({ params }: PageProps) {
   );
   const articleJsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'TechArticle',
+    '@type': 'BlogPosting',
     '@id': `${canonical}#article`,
     mainEntityOfPage: canonical,
     headline: post.title,
     alternativeHeadline: post.subtitle || undefined,
     description,
-    image: safeHttpUrl(post.coverImageUrl) || undefined,
+    image:
+      indexableImageUrl(post.coverImageUrl) ||
+      absoluteUrl(`${path}/opengraph-image`),
     datePublished: post.publishedAt,
     dateModified: post.updatedAt || post.publishedAt,
     inLanguage: 'tr-TR',
     articleSection: post.category?.name,
-    keywords: [
-      post.focusKeyword,
-      ...post.relatedKeywords,
-      ...post.tags.map((tag) => tag.name),
-    ].filter(Boolean),
+    keywords: postKeywords(post),
+    isPartOf: { '@id': `${absoluteUrl('/blog')}#blog` },
     wordCount: post.wordCount || undefined,
     timeRequired: `PT${post.readingMinutes}M`,
-    author: {
-      '@type': 'Person',
-      '@id': `${absoluteUrl('/')}#person`,
-      name: post.authorName,
-      url: absoluteUrl('/'),
-    },
-    publisher: {
-      '@type': 'Person',
-      '@id': `${absoluteUrl('/')}#person`,
-      name: settings.authorName,
-    },
-    citation: post.sources.map((source) => ({
-      '@type': 'CreativeWork',
-      name: source.title,
-      author: source.authors.join(', ') || undefined,
-      publisher: source.publisher || undefined,
-      datePublished: source.publicationYear ? String(source.publicationYear) : undefined,
-      url: sourceUrl(source.url, source.doi),
-    })),
+    author: authorNode(post.authorName, settings.authorName),
+    publisher: personNode(settings.authorName),
+    citation: post.sources.length
+      ? post.sources.map((source) => ({
+          '@type': 'CreativeWork',
+          name: source.title,
+          author: source.authors.join(', ') || undefined,
+          publisher: source.publisher || undefined,
+          datePublished: source.publicationYear
+            ? String(source.publicationYear)
+            : undefined,
+          url: sourceUrl(source.url, source.doi),
+        }))
+      : undefined,
   };
 
   return (
     <main id="blog-content" className="flex-1" data-blog-article>
       <BlogPostAnalytics postId={post.id} />
       <BlogReadingProgress />
-      <BlogMathRenderer />
       <BlogJsonLd data={articleJsonLd} />
       <BlogJsonLd
         data={breadcrumbJsonLd([
           { name: 'Blog', path: '/blog' },
-          { name: 'Yazı arşivi', path: '/blog/arsiv' },
+          ...(post.category
+            ? [
+                {
+                  name: post.category.name,
+                  path: `/blog/kategori/${post.category.slug}`,
+                },
+              ]
+            : [{ name: 'Yazı arşivi', path: '/blog/arsiv' }]),
           { name: post.title, path },
         ])}
       />
@@ -209,11 +231,25 @@ export default async function BlogPostPage({ params }: PageProps) {
             </p>
 
             <div className="mt-9 flex flex-wrap items-center gap-x-2 gap-y-3 border-t border-stone-300 pt-5 text-sm text-stone-500 dark:border-stone-700 dark:text-stone-400">
-              <span>{post.authorName}</span>
+              {post.authorName === settings.authorName ? (
+                <Link href="/" rel="author" className="blog-focus-ring hover:underline hover:underline-offset-4">
+                  {post.authorName}
+                </Link>
+              ) : (
+                <span>{post.authorName}</span>
+              )}
               {post.publishedAt ? (
                 <>
                   <span aria-hidden="true">·</span>
                   <time dateTime={post.publishedAt}>{dateFormatter.format(new Date(post.publishedAt))}</time>
+                </>
+              ) : null}
+              {updatedAt ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Güncellendi: <time dateTime={updatedAt}>{dateFormatter.format(new Date(updatedAt))}</time>
+                  </span>
                 </>
               ) : null}
               <span aria-hidden="true">·</span>

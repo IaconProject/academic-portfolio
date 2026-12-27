@@ -1,3 +1,4 @@
+import 'katex/dist/katex.min.css';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ShieldAlert } from 'lucide-react';

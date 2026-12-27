@@ -2,6 +2,7 @@ import 'server-only';
 import { unstable_cache } from 'next/cache';
 import { getPortfolioDataServer } from './server-cms';
 import { serverSupabase } from './supabase/server';
+import { assertRead, isMissingTableError } from './supabase/read-errors';
 import {
   ArticleItem,
   PortfolioData,
@@ -77,6 +78,15 @@ function mapRedirect(row: Record<string, any>): SeoRedirect {
   };
 }
 
+/** SEO CMS tablosu yoksa varsayılanlarla devam et, diğer hataları yükselt. */
+function checkSeoRead(error: unknown, table: string) {
+  if (isMissingTableError(error)) {
+    console.error(`SEO CMS tablosu eksik, varsayılanlar kullanılıyor: ${table}`);
+    return;
+  }
+  assertRead(error, table);
+}
+
 async function getSeoExperienceDataUncached(): Promise<PortfolioData> {
   const portfolio = hydrateLegacyContent(await getPortfolioDataServer());
   if (!serverSupabase || !isSeoCmsV2Enabled()) {
@@ -88,109 +98,104 @@ async function getSeoExperienceDataUncached(): Promise<PortfolioData> {
     };
   }
 
-  try {
-    const [articlesResult, pagesResult, redirectsResult, settingsResult] = await Promise.all([
-      serverSupabase.from('articles').select('*').order('published_at', {
-        ascending: false,
-        nullsFirst: false,
-      }),
-      serverSupabase.from('seo_pages').select('*').order('path', {
-        ascending: true,
-      }),
-      serverSupabase
-        .from('seo_redirects')
-        .select('*')
-        .eq('is_active', true)
-        .order('created_at', { ascending: false }),
-      serverSupabase.from('seo_site_settings').select('*').limit(1).maybeSingle(),
-    ]);
+  const [articlesResult, pagesResult, redirectsResult, settingsResult] = await Promise.all([
+    serverSupabase.from('articles').select('*').order('published_at', {
+      ascending: false,
+      nullsFirst: false,
+    }),
+    serverSupabase.from('seo_pages').select('*').order('path', {
+      ascending: true,
+    }),
+    serverSupabase
+      .from('seo_redirects')
+      .select('*')
+      .eq('is_active', true)
+      .order('created_at', { ascending: false }),
+    serverSupabase.from('seo_site_settings').select('*').limit(1).maybeSingle(),
+  ]);
+  checkSeoRead(articlesResult.error, 'articles');
+  checkSeoRead(pagesResult.error, 'seo_pages');
+  checkSeoRead(redirectsResult.error, 'seo_redirects');
+  checkSeoRead(settingsResult.error, 'seo_site_settings');
 
-    const savedPages = pagesResult.data?.map(mapSeoPage) || [];
-    const seoPages = [
-      ...DEFAULT_SEO_PAGES.map((defaultPage) => {
-        const saved = savedPages.find(
-          (item) =>
-            item.routeKey === defaultPage.routeKey &&
-            item.locale === defaultPage.locale
-        );
-        return saved
-          ? {
-              ...defaultPage,
-              ...saved,
-              title: saved.title || defaultPage.title,
-              description: saved.description || defaultPage.description,
-              focusKeyword: saved.focusKeyword || defaultPage.focusKeyword,
-              relatedKeywords: saved.relatedKeywords.length
-                ? saved.relatedKeywords
-                : defaultPage.relatedKeywords,
-              searchIntent: saved.searchIntent || defaultPage.searchIntent,
-              topicCluster: saved.topicCluster || defaultPage.topicCluster,
-              presentation: saved.presentation
-                ? {
-                    ...defaultPage.presentation,
-                    ...saved.presentation,
-                  }
-                : defaultPage.presentation,
-            }
-          : defaultPage;
-      }),
-      ...savedPages.filter(
-        (saved) =>
-          !DEFAULT_SEO_PAGES.some(
-            (defaultPage) =>
-              defaultPage.routeKey === saved.routeKey &&
-              defaultPage.locale === saved.locale
-          )
-      ),
-    ];
-
-    return {
-      ...portfolio,
-      seoSettings: settingsResult.data
+  const savedPages = pagesResult.data?.map(mapSeoPage) || [];
+  const seoPages = [
+    ...DEFAULT_SEO_PAGES.map((defaultPage) => {
+      const saved = savedPages.find(
+        (item) =>
+          item.routeKey === defaultPage.routeKey &&
+          item.locale === defaultPage.locale
+      );
+      return saved
         ? {
-            ...portfolio.seoSettings,
-            metaTitle: settingsResult.data.meta_title,
-            metaDescription: settingsResult.data.meta_description,
-            keywords: (settingsResult.data.focus_topics || []).join(', '),
-            ogImageUrl: settingsResult.data.default_og_image_url || '',
-            canonicalUrl: portfolio.seoSettings.canonicalUrl,
-            authorName: settingsResult.data.author_name,
-            siteName: settingsResult.data.site_name,
-            titleTemplate: settingsResult.data.title_template,
-            defaultLocale: settingsResult.data.default_locale || 'tr',
-            twitterHandle: settingsResult.data.twitter_handle || '',
-            googleSiteVerification:
-              settingsResult.data.google_site_verification || '',
-            bingSiteVerification:
-              settingsResult.data.bing_site_verification || '',
-            ga4MeasurementId: settingsResult.data.ga4_measurement_id || '',
-            gscProperty: settingsResult.data.gsc_property || '',
-            ga4PropertyId: settingsResult.data.ga4_property_id || '',
-            enableAnalytics: settingsResult.data.enable_analytics ?? false,
-            allowIndexing: settingsResult.data.allow_indexing ?? true,
-            alternateName: settingsResult.data.alternate_name || '',
-            orcidUrl: settingsResult.data.orcid_url || '',
-            scholarUrl: settingsResult.data.scholar_url || '',
-            robotsRules:
-              settingsResult.data.robots_rules ||
-              portfolio.seoSettings.robotsRules,
-            sitemapConfig:
-              settingsResult.data.sitemap_config ||
-              portfolio.seoSettings.sitemapConfig,
+            ...defaultPage,
+            ...saved,
+            title: saved.title || defaultPage.title,
+            description: saved.description || defaultPage.description,
+            focusKeyword: saved.focusKeyword || defaultPage.focusKeyword,
+            relatedKeywords: saved.relatedKeywords.length
+              ? saved.relatedKeywords
+              : defaultPage.relatedKeywords,
+            searchIntent: saved.searchIntent || defaultPage.searchIntent,
+            topicCluster: saved.topicCluster || defaultPage.topicCluster,
+            presentation: saved.presentation
+              ? {
+                  ...defaultPage.presentation,
+                  ...saved.presentation,
+                }
+              : defaultPage.presentation,
           }
-        : portfolio.seoSettings,
-      articles: articlesResult.data?.map(mapArticle) || [],
-      seoPages,
-      seoRedirects: redirectsResult.data?.map(mapRedirect) || [],
-    };
-  } catch {
-    return {
-      ...portfolio,
-      articles: portfolio.articles || [],
-      seoPages: portfolio.seoPages || DEFAULT_SEO_PAGES,
-      seoRedirects: portfolio.seoRedirects || [],
-    };
-  }
+        : defaultPage;
+    }),
+    ...savedPages.filter(
+      (saved) =>
+        !DEFAULT_SEO_PAGES.some(
+          (defaultPage) =>
+            defaultPage.routeKey === saved.routeKey &&
+            defaultPage.locale === saved.locale
+        )
+    ),
+  ];
+
+  return {
+    ...portfolio,
+    seoSettings: settingsResult.data
+      ? {
+          ...portfolio.seoSettings,
+          metaTitle: settingsResult.data.meta_title,
+          metaDescription: settingsResult.data.meta_description,
+          keywords: (settingsResult.data.focus_topics || []).join(', '),
+          ogImageUrl: settingsResult.data.default_og_image_url || '',
+          canonicalUrl: portfolio.seoSettings.canonicalUrl,
+          authorName: settingsResult.data.author_name,
+          siteName: settingsResult.data.site_name,
+          titleTemplate: settingsResult.data.title_template,
+          defaultLocale: settingsResult.data.default_locale || 'tr',
+          twitterHandle: settingsResult.data.twitter_handle || '',
+          googleSiteVerification:
+            settingsResult.data.google_site_verification || '',
+          bingSiteVerification:
+            settingsResult.data.bing_site_verification || '',
+          ga4MeasurementId: settingsResult.data.ga4_measurement_id || '',
+          gscProperty: settingsResult.data.gsc_property || '',
+          ga4PropertyId: settingsResult.data.ga4_property_id || '',
+          enableAnalytics: settingsResult.data.enable_analytics ?? false,
+          allowIndexing: settingsResult.data.allow_indexing ?? true,
+          alternateName: settingsResult.data.alternate_name || '',
+          orcidUrl: settingsResult.data.orcid_url || '',
+          scholarUrl: settingsResult.data.scholar_url || '',
+          robotsRules:
+            settingsResult.data.robots_rules ||
+            portfolio.seoSettings.robotsRules,
+          sitemapConfig:
+            settingsResult.data.sitemap_config ||
+            portfolio.seoSettings.sitemapConfig,
+        }
+      : portfolio.seoSettings,
+    articles: articlesResult.data?.map(mapArticle) || [],
+    seoPages,
+    seoRedirects: redirectsResult.data?.map(mapRedirect) || [],
+  };
 }
 
 export const getSeoExperienceData = unstable_cache(

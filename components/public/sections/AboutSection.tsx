@@ -29,7 +29,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   };
 
   return (
-    <AcademicCard id="hakkinda" title="Muhammed Akan Kimdir?" icon={User}>
+    <AcademicCard id="hakkinda" title={`${subjectName} Kimdir?`} icon={User}>
       <p className="mb-4 text-base leading-relaxed text-academic-ink md:text-lg">
         <strong>{subjectName}</strong>,{' '}
         {profile.title.toLocaleLowerCase('tr-TR')}. {profile.subtitle}

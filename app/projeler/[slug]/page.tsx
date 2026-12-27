@@ -22,6 +22,11 @@ import { safeHttpUrl } from '@/lib/url-security';
 
 export const revalidate = 300;
 
+/** Detaylar ilk istekte üretilip önbelleğe alınır; boş liste ISR'yi açar. */
+export function generateStaticParams() {
+  return [];
+}
+
 interface PageProps {
   params: Promise<{ slug: string }>;
 }
@@ -37,7 +42,7 @@ export async function generateMetadata(props: PageProps) {
   );
   if (!item) return {};
   if (!isPreview && !isContentPublished(item.detailStatus, item.publishedAt)) {
-    return { robots: { index: false, follow: false } };
+    return {};
   }
   return buildSeoMetadata({
     data,

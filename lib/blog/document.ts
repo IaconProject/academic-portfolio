@@ -1,5 +1,6 @@
 import sanitizeHtml from 'sanitize-html';
 import { normalizeBlogContentHtml } from './content';
+import { decodeHtmlEntities } from './html-entities';
 import { blogSlug } from './slug';
 
 export interface PreparedBlogDocument {
@@ -11,10 +12,18 @@ export interface PreparedBlogDocument {
 }
 
 function textFromHtml(value: string) {
-  return sanitizeHtml(value, {
-    allowedTags: [],
-    allowedAttributes: {},
-  })
+  // Etiketler boşluksuz silinirse "…son.Yeni paragraf" gibi birleşik kelimeler
+  // arama dizinine, okuma süresine ve özetlere geçer.
+  const spaced = value.replace(
+    /<br\s*\/?>|<\/(?:p|div|h[1-6]|li|blockquote|pre|tr|th|td|figcaption|summary)>/gi,
+    '$& '
+  );
+  return decodeHtmlEntities(
+    sanitizeHtml(spaced, {
+      allowedTags: [],
+      allowedAttributes: {},
+    })
+  )
     .replace(/\s+/g, ' ')
     .trim();
 }

@@ -51,8 +51,8 @@ export async function GET(request: Request) {
         />
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           <div style={{ width: 48, height: 5, background: '#d97706' }} />
-          <div style={{ fontSize: 23, letterSpacing: 5, textTransform: 'uppercase', color: '#d7cfc1' }}>
-            Akademik Portfolyo
+          <div style={{ fontSize: 23, letterSpacing: 5, color: '#d7cfc1' }}>
+            AKADEMİK PORTFOLYO
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', maxWidth: 920 }}>

@@ -2,58 +2,58 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, BookMarked, Layers3 } from 'lucide-react';
 import { BlogJsonLd } from '@/components/blog/BlogJsonLd';
-import { getBlogArchive, getBlogChrome } from '@/lib/blog/repository';
-import { blogRobots } from '@/lib/blog/seo';
+import {
+  getBlogArchive,
+  getBlogChrome,
+  getBlogIndexStats,
+} from '@/lib/blog/repository';
+import {
+  buildBlogMetadata,
+  hasIndexablePosts,
+  itemListJsonLd,
+} from '@/lib/blog/seo';
 import { absoluteUrl } from '@/lib/seo';
 
 export const revalidate = 300;
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { settings } = await getBlogChrome();
-  const title = 'Öğrenme serileri';
-  const description =
-    'Karmaşık teknolojileri doğru sırayla öğrenmek için hazırlanmış adım adım blog serileri.';
-  return {
-    title,
-    description,
-    alternates: { canonical: '/blog/seriler' },
-    robots: blogRobots(settings),
-    openGraph: {
-      type: 'website',
-      url: '/blog/seriler',
-      title,
-      description,
-      siteName: settings.siteName,
-      locale: 'tr_TR',
-    },
-  };
+  const [chrome, stats] = await Promise.all([
+    getBlogChrome(),
+    getBlogIndexStats(),
+  ]);
+  return buildBlogMetadata(chrome, {
+    title: 'Öğrenme serileri',
+    description:
+      'Karmaşık teknolojileri doğru sırayla öğrenmek için hazırlanmış adım adım blog serileri.',
+    canonical: '/blog/seriler',
+    index: Object.values(stats.series).some(hasIndexablePosts),
+  });
 }
 
 export default async function BlogSeriesPage() {
-  const { series } = await getBlogArchive({ pageSize: 3 });
+  const [{ series }, { settings }] = await Promise.all([
+    getBlogArchive({ pageSize: 3 }),
+    getBlogChrome(),
+  ]);
   const description =
     'Bir konuyu parçalı yazılar arasında kaybolmadan, temelden ileri seviyeye doğru izleyin.';
 
   return (
-    <main id="blog-content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+    <main
+      id="blog-content"
+      className="mx-auto w-full max-w-7xl flex-1 px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
+    >
       <BlogJsonLd
-        data={{
-          '@context': 'https://schema.org',
-          '@type': 'CollectionPage',
+        data={itemListJsonLd(settings, {
           name: 'Öğrenme serileri',
           description,
-          url: absoluteUrl('/blog/seriler'),
-          mainEntity: {
-            '@type': 'ItemList',
-            numberOfItems: series.length,
-            itemListElement: series.map((item, index) => ({
-              '@type': 'ListItem',
-              position: index + 1,
-              name: item.title,
-              url: absoluteUrl(`/blog/seri/${item.slug}`),
-            })),
-          },
-        }}
+          path: '/blog/seriler',
+          items: series.map((item) => ({
+            '@type': 'CollectionPage',
+            name: item.title,
+            url: absoluteUrl(`/blog/seri/${item.slug}`),
+          })),
+        })}
       />
       <header className="max-w-3xl">
         <p className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-[0.18em] text-amber-700 dark:text-amber-400">
@@ -92,7 +92,8 @@ export default async function BlogSeriesPage() {
                 href={`/blog/seri/${item.slug}`}
                 className="mt-auto inline-flex items-center gap-2 pt-7 text-sm font-black text-stone-900 transition group-hover:text-amber-700 dark:text-stone-100 dark:group-hover:text-amber-400"
               >
-                Seriyi aç <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
+                Seriyi aç{' '}
+                <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
               </Link>
             </article>
           ))}

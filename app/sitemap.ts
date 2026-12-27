@@ -3,20 +3,24 @@ import {
   getAllPublishedBlogPosts,
   getBlogArchive,
   getBlogChrome,
+  getBlogIndexStats,
+  isIndexableBlogPost,
 } from '@/lib/blog/repository';
-import { blogIndexingEnabled } from '@/lib/blog/seo';
+import { hasIndexablePosts } from '@/lib/blog/seo';
 import { getSeoExperienceData } from '@/lib/seo-repository';
 import {
   absoluteUrl,
   findSeoPage,
+  indexableImageUrl,
   isContentPublished,
   normalizeSeoSettings,
   projectSlug,
   publicationSlug,
 } from '@/lib/seo';
-import { safeHttpUrl } from '@/lib/url-security';
 
-export const revalidate = 300;
+// Neden `revalidate` değil: bkz. app/robots.ts. Veri okunamazsa hata yükselir
+// ve 5xx döner; boş sitemap yayımlamak URL'lerin silindiği izlenimi verir.
+export const dynamic = 'force-dynamic';
 
 function latestDate(values: Array<string | undefined>) {
   const timestamps = values
@@ -26,146 +30,137 @@ function latestDate(values: Array<string | undefined>) {
   return timestamps.length ? new Date(Math.max(...timestamps)) : undefined;
 }
 
+/** Next görsel adreslerini XML için kaçırmaz; sorgu dizgesindeki `&` bozulur. */
+function sitemapImages(url?: string) {
+  const image = indexableImageUrl(url);
+  return image ? [image.replace(/&/g, '&amp;')] : undefined;
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [data, blogChrome, blogArchive, blogPosts] = await Promise.all([
+  const [data, blog] = await Promise.all([
     getSeoExperienceData(),
     getBlogChrome(),
-    getBlogArchive({ pageSize: 3 }),
-    getAllPublishedBlogPosts(),
   ]);
-  const settings = normalizeSeoSettings(data.seoSettings, data.profile.fullName);
+  const settings = normalizeSeoSettings(
+    data.seoSettings,
+    data.profile.fullName,
+  );
   if (!settings.allowIndexing || !settings.sitemapConfig.enabled) return [];
 
+  // `priority` ve `changefreq` yazılmaz: Google ikisini de yok sayar.
   const entries: MetadataRoute.Sitemap = [];
-  const systemRouteKeys = ['home', 'publications:index', 'projects:index'];
-  for (const routeKey of systemRouteKeys) {
+  const systemPages = [
+    { routeKey: 'home', dates: [data.profile.updatedAt] },
+    {
+      routeKey: 'publications:index',
+      dates: data.publications.map((item) => item.updatedAt),
+    },
+    {
+      routeKey: 'projects:index',
+      dates: data.projects.map((item) => item.updatedAt),
+    },
+  ];
+  for (const { routeKey, dates } of systemPages) {
     const page = findSeoPage(data.seoPages, routeKey);
-    if (!page.index || !page.includeInSitemap || page.canonicalOverride) continue;
+    if (!page.index || !page.includeInSitemap || page.canonicalOverride)
+      continue;
     entries.push({
       url: absoluteUrl(page.path),
-      lastModified:
-        routeKey === 'home'
-          ? latestDate([page.updatedAt, data.profile.updatedAt])
-          : routeKey === 'publications:index'
-            ? latestDate([
-                page.updatedAt,
-                ...data.publications.map((item) => item.updatedAt),
-              ])
-            : latestDate([
-                page.updatedAt,
-                ...data.projects.map((item) => item.updatedAt),
-              ]),
-      changeFrequency: routeKey === 'home' ? 'monthly' : 'weekly',
-      priority: routeKey === 'home' ? 1 : 0.8,
+      lastModified: latestDate([page.updatedAt, ...dates]),
     });
   }
 
-  if (settings.sitemapConfig.includePublications) {
-    for (const item of data.publications) {
-      if (
-        (item.locale || 'tr') !== 'tr' ||
-        !isContentPublished(item.detailStatus, item.publishedAt)
-      ) {
-        continue;
-      }
-      const path = `/yayinlar/${publicationSlug(item)}`;
-      const page = findSeoPage(data.seoPages, `publication:${item.id}`, { path });
-      if (!page.index || !page.includeInSitemap || page.canonicalOverride) continue;
-      entries.push({
-        url: absoluteUrl(path),
-        lastModified: item.updatedAt ? new Date(item.updatedAt) : undefined,
-        changeFrequency: 'monthly',
-        priority: 0.7,
-      });
+  const details = [
+    ...(settings.sitemapConfig.includePublications
+      ? data.publications.map((item) => ({
+          item,
+          routeKey: `publication:${item.id}`,
+          path: `/yayinlar/${publicationSlug(item)}`,
+        }))
+      : []),
+    ...(settings.sitemapConfig.includeProjects
+      ? data.projects.map((item) => ({
+          item,
+          routeKey: `project:${item.id}`,
+          path: `/projeler/${projectSlug(item)}`,
+        }))
+      : []),
+  ];
+  for (const { item, routeKey, path } of details) {
+    if (
+      (item.locale || 'tr') !== 'tr' ||
+      !isContentPublished(item.detailStatus, item.publishedAt)
+    ) {
+      continue;
     }
+    const page = findSeoPage(data.seoPages, routeKey, { path });
+    if (!page.index || !page.includeInSitemap || page.canonicalOverride)
+      continue;
+    entries.push({
+      url: absoluteUrl(path),
+      lastModified: latestDate([item.updatedAt]),
+      images: sitemapImages(item.coverImageUrl),
+    });
   }
 
-  if (settings.sitemapConfig.includeProjects) {
-    for (const item of data.projects) {
-      if (
-        (item.locale || 'tr') !== 'tr' ||
-        !isContentPublished(item.detailStatus, item.publishedAt)
-      ) {
-        continue;
-      }
-      const path = `/projeler/${projectSlug(item)}`;
-      const page = findSeoPage(data.seoPages, `project:${item.id}`, { path });
-      if (!page.index || !page.includeInSitemap || page.canonicalOverride) continue;
+  if (settings.sitemapConfig.includeArticles && blog.indexable) {
+    const [taxonomy, posts, stats] = await Promise.all([
+      getBlogArchive({ pageSize: 3 }),
+      getAllPublishedBlogPosts(),
+      getBlogIndexStats(),
+    ]);
+    const latestPost = latestDate([stats.posts.lastModified]);
+    entries.push({ url: absoluteUrl('/blog'), lastModified: latestPost });
+    if (hasIndexablePosts(stats.posts)) {
       entries.push({
-        url: absoluteUrl(path),
-        lastModified: item.updatedAt ? new Date(item.updatedAt) : undefined,
-        changeFrequency: 'monthly',
-        priority: 0.7,
-      });
-    }
-  }
-
-  if (
-    settings.sitemapConfig.includeArticles &&
-    blogIndexingEnabled(blogChrome.settings)
-  ) {
-    const latestPostDate = latestDate(
-      blogPosts.flatMap((post) => [post.updatedAt, post.publishedAt])
-    );
-    entries.push(
-      {
-        url: absoluteUrl('/blog'),
-        lastModified: latestPostDate,
-        changeFrequency: 'weekly',
-        priority: 0.9,
-      },
-      {
         url: absoluteUrl('/blog/arsiv'),
-        lastModified: latestPostDate,
-        changeFrequency: 'weekly',
-        priority: 0.8,
-      },
-      {
-        url: absoluteUrl('/blog/seriler'),
-        lastModified: latestPostDate,
-        changeFrequency: 'weekly',
-        priority: 0.7,
-      }
-    );
+        lastModified: latestPost,
+      });
+    }
 
-    for (const category of blogArchive.categories) {
+    const series = taxonomy.series.filter((item) =>
+      hasIndexablePosts(stats.series[item.id]),
+    );
+    if (series.length) {
       entries.push({
-        url: absoluteUrl(`/blog/kategori/${category.slug}`),
-        lastModified: latestPostDate,
-        changeFrequency: 'weekly',
-        priority: 0.7,
+        url: absoluteUrl('/blog/seriler'),
+        lastModified: latestDate(
+          series.map((item) => stats.series[item.id].lastModified),
+        ),
       });
     }
-    for (const tag of blogArchive.tags) {
+    const topics = [
+      ...taxonomy.categories.map((item) => ({
+        path: `/blog/kategori/${item.slug}`,
+        stats: stats.categories[item.id],
+        cover: undefined,
+      })),
+      ...taxonomy.tags.map((item) => ({
+        path: `/blog/etiket/${item.slug}`,
+        stats: stats.tags[item.id],
+        cover: undefined,
+      })),
+      ...series.map((item) => ({
+        path: `/blog/seri/${item.slug}`,
+        stats: stats.series[item.id],
+        cover: item.coverImageUrl,
+      })),
+    ];
+    for (const topic of topics) {
+      if (!hasIndexablePosts(topic.stats)) continue;
       entries.push({
-        url: absoluteUrl(`/blog/etiket/${tag.slug}`),
-        lastModified: latestPostDate,
-        changeFrequency: 'weekly',
-        priority: 0.6,
+        url: absoluteUrl(topic.path),
+        lastModified: latestDate([topic.stats.lastModified]),
+        images: sitemapImages(topic.cover),
       });
     }
-    for (const series of blogArchive.series) {
-      entries.push({
-        url: absoluteUrl(`/blog/seri/${series.slug}`),
-        lastModified: latestPostDate,
-        changeFrequency: 'weekly',
-        priority: 0.75,
-        images: series.coverImageUrl ? [series.coverImageUrl] : undefined,
-      });
-    }
-    for (const post of blogPosts) {
-      if (!post.allowIndexing) continue;
-      const cover = safeHttpUrl(post.coverImageUrl);
+
+    for (const post of posts) {
+      if (!isIndexableBlogPost(post)) continue;
       entries.push({
         url: absoluteUrl(`/blog/${post.slug}`),
-        lastModified: post.updatedAt
-          ? new Date(post.updatedAt)
-          : post.publishedAt
-            ? new Date(post.publishedAt)
-            : undefined,
-        changeFrequency: 'monthly',
-        priority: post.isFeatured ? 0.85 : 0.75,
-        images: cover ? [cover] : undefined,
+        lastModified: latestDate([post.updatedAt, post.publishedAt]),
+        images: sitemapImages(post.coverImageUrl),
       });
     }
   }
@@ -176,6 +171,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   return Array.from(
-    new Map(entries.map((entry) => [entry.url, entry])).values()
+    new Map(entries.map((entry) => [entry.url, entry])).values(),
   );
 }

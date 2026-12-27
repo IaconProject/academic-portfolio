@@ -207,6 +207,7 @@ export interface SeoAuditResult {
   categoryScores?: Record<SeoAuditIssue['category'], number>;
   issues: SeoAuditIssue[];
   checkedAt: string;
+  checkedUrls?: string[];
 }
 
 export interface ArticleItem {

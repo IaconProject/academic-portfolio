@@ -264,7 +264,13 @@ export function plainText(value?: string): string {
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/[#>*_`~\-]+/g, ' ')
+    // Yalnız Markdown sözdizimini temizle; "2016-2020", "e-posta" ve "GPT-4"
+    // gibi metin içi tireler açıklama ve sosyal kartlarda korunmalıdır.
+    .replace(/^[ \t]{0,3}(?:-{3,}|\*{3,}|_{3,})[ \t]*$/gm, ' ')
+    .replace(/^[ \t]{0,3}(?:#{1,6}|>|[-*+])[ \t]+/gm, '')
+    .replace(/(\*\*|__|~~)(?=\S)([\s\S]*?\S)\1/g, '$2')
+    .replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?![\w*])/g, '$1$2')
+    .replace(/`([^`]*)`/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -275,6 +281,25 @@ export function truncateText(value: string, max = 160): string {
   const sliced = clean.slice(0, max - 1);
   const lastSpace = sliced.lastIndexOf(' ');
   return `${sliced.slice(0, lastSpace > max * 0.65 ? lastSpace : max - 1).trim()}…`;
+}
+
+/**
+ * Supabase Storage nesnelerini `X-Robots-Tag: none` ile sunar; şemada ve
+ * sitemap'te verilen görselin dizine girebilmesi için sayfadaki `<Image>` ile
+ * aynı optimize uç nokta gösterilir.
+ */
+export function indexableImageUrl(url?: string): string | undefined {
+  const source = url?.trim();
+  if (!source || source.startsWith('data:')) return undefined;
+  const absolute = source.startsWith('/')
+    ? absoluteUrl(source)
+    : safeHttpUrl(source);
+  if (!absolute) return undefined;
+  return new URL(absolute).hostname.endsWith('.supabase.co')
+    ? absoluteUrl(
+        `/_next/image?url=${encodeURIComponent(absolute)}&w=1200&q=75`
+      )
+    : absolute;
 }
 
 export function isContentPublished(
@@ -333,7 +358,7 @@ export const DEFAULT_SEO_PAGES: SeoPage[] = [
       eyebrow: 'Akademik üretim',
       heading: 'Akademik Yayınlar',
       intro:
-        'Hakemli çalışmalar, bildiriler, kitap bölümleri ve disiplinlerarası araştırma çıktıları.',
+        'Makaleler, bildiriler, kitap bölümleri ve disiplinlerarası araştırma çıktıları.',
     },
     index: true,
     follow: true,
@@ -462,13 +487,58 @@ export function findSeoPage(
   };
 }
 
+const ORCID_ID_PATTERN = /\b(\d{4}-\d{4}-\d{4}-\d{3}[\dX])\b/i;
+
+/** ORCID kimliğini URL'den veya çıplak değerden okur; geçersizse boş döner. */
+export function orcidId(value?: string): string {
+  return value?.match(ORCID_ID_PATTERN)?.[1]?.toUpperCase() || '';
+}
+
+export function personId(): string {
+  return `${absoluteUrl('/')}#person`;
+}
+
+/** Site sahibinin her sayfada aynı kimliğe çözülen kısa Person düğümü. */
+export function personNode(name: string) {
+  return {
+    '@type': 'Person',
+    '@id': personId(),
+    name,
+    url: absoluteUrl('/'),
+  };
+}
+
+/**
+ * Yazar alanı serbest metindir. Konuk yazarın adı site sahibinin `#person`
+ * kimliğine bağlanırsa iki kişi tek varlıkta birleşir.
+ */
+export function authorNode(name: string | undefined, ownerName: string) {
+  const author = (name || ownerName).trim();
+  const same =
+    author.toLocaleLowerCase('tr-TR') ===
+    ownerName.trim().toLocaleLowerCase('tr-TR');
+  return same ? personNode(ownerName) : { '@type': 'Person', name: author };
+}
+
+// Profil değil, platformun kendi sayfaları olan tek parçalı yollar.
+const NON_PROFILE_PATHS = new Set([
+  '/about',
+  '/explore',
+  '/features',
+  '/home',
+  '/login',
+  '/search',
+  '/settings',
+]);
+
 export function validSameAs(data: PortfolioData): string[] {
   const settings = normalizeSeoSettings(data.seoSettings, data.profile.fullName);
+  const orcid = orcidId(settings.orcidUrl);
   const values = [
     ...(data.socialLinks || []).map((link) => link.url),
-    settings.orcidUrl,
+    orcid ? `https://orcid.org/${orcid}` : '',
     settings.scholarUrl,
-  ];
+  ].map((value) => value?.trim().replace(/\/+$/, '') || '');
   return Array.from(
     new Set(
       values.filter((value) => {
@@ -480,19 +550,18 @@ export function validSameAs(data: PortfolioData): string[] {
           if (host === 'orcid.org') {
             return /^\/\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/i.test(url.pathname);
           }
-          if (host === 'scholar.google.com') {
+          if (/^scholar\.google\.[a-z.]+$/.test(host)) {
             return url.pathname === '/citations' && Boolean(url.searchParams.get('user'));
           }
+          if (NON_PROFILE_PATHS.has(url.pathname.toLowerCase())) return false;
           if (host === 'linkedin.com') return url.pathname.startsWith('/in/');
           if (host === 'github.com') {
-            return /^\/[^/]+\/?$/.test(url.pathname) && url.pathname !== '/features';
+            return /^\/[^/]+$/.test(url.pathname);
           }
-          if (host === 'x.com' || host === 'twitter.com') {
-            return /^\/[^/]+\/?$/.test(url.pathname);
+          if (['x.com', 'twitter.com', 'instagram.com'].includes(host)) {
+            return /^\/[^/]+$/.test(url.pathname);
           }
-          return !['/about', '/explore', '/search'].includes(
-            url.pathname.replace(/\/+$/, '') || '/'
-          );
+          return true;
         } catch {
           return false;
         }
@@ -505,25 +574,33 @@ export function buildHomeJsonLd(data: PortfolioData) {
   const settings = normalizeSeoSettings(data.seoSettings, data.profile.fullName);
   const homePage = findSeoPage(data.seoPages, 'home');
   const pageUrl = absoluteUrl('/');
-  const personId = `${pageUrl}#person`;
+  const ownerId = personId();
   const websiteId = `${pageUrl}#website`;
   const personName = settings.authorName || data.profile.fullName;
   const nameParts = personName.trim().split(/\s+/);
+  const avatarUrl = indexableImageUrl(data.profile.avatarUrl);
   const modifiedAt = [homePage.updatedAt, data.profile.updatedAt]
     .filter(Boolean)
     .sort((left, right) =>
       new Date(right as string).getTime() - new Date(left as string).getTime()
     )[0];
-  const orcidIdentifier = settings.orcidUrl
+  const orcid = orcidId(settings.orcidUrl);
+  const orcidIdentifier = orcid
     ? {
         '@type': 'PropertyValue',
         propertyID: 'ORCID',
-        value: settings.orcidUrl.replace(/^https:\/\/orcid\.org\//i, ''),
-        url: settings.orcidUrl,
+        value: orcid,
+        url: `https://orcid.org/${orcid}`,
       }
     : undefined;
-  const educationOrganizations = Array.from(
-    new Set(data.education.map((item) => item.institution).filter(Boolean))
+  // Bağlılık yalnız süren eğitim için geçerlidir; mezun olunan kurum alumniOf'tur.
+  const currentOrganizations = Array.from(
+    new Set(
+      data.education
+        .filter((item) => item.isCurrent === true)
+        .map((item) => item.institution)
+        .filter(Boolean)
+    )
   ).map((name) => ({
     '@type': 'EducationalOrganization',
     name,
@@ -546,7 +623,9 @@ export function buildHomeJsonLd(data: PortfolioData) {
         '@id': websiteId,
         url: pageUrl,
         name: settings.siteName,
-        publisher: { '@id': personId },
+        alternateName:
+          settings.siteName !== personName ? personName : undefined,
+        publisher: { '@id': ownerId },
         inLanguage: 'tr-TR',
       },
       {
@@ -556,21 +635,21 @@ export function buildHomeJsonLd(data: PortfolioData) {
         name: homePage.title || settings.metaTitle,
         description: homePage.description || settings.metaDescription,
         dateModified: modifiedAt || undefined,
-        primaryImageOfPage: data.profile.avatarUrl
+        primaryImageOfPage: avatarUrl
           ? {
               '@type': 'ImageObject',
-              contentUrl: data.profile.avatarUrl,
+              contentUrl: avatarUrl,
               caption: `${personName} profil fotoğrafı`,
             }
           : undefined,
-        mainEntity: { '@id': personId },
-        about: { '@id': personId },
+        mainEntity: { '@id': ownerId },
+        about: { '@id': ownerId },
         isPartOf: { '@id': websiteId },
         inLanguage: 'tr-TR',
       },
       {
         '@type': 'Person',
-        '@id': personId,
+        '@id': ownerId,
         name: personName,
         givenName: nameParts.slice(0, -1).join(' ') || personName,
         familyName: nameParts.length > 1 ? nameParts.at(-1) : undefined,
@@ -579,18 +658,14 @@ export function buildHomeJsonLd(data: PortfolioData) {
         disambiguatingDescription:
           data.profile.subtitle || `${data.profile.title}; ${data.profile.location}`,
         description: data.profile.bio,
-        image: data.profile.avatarUrl || undefined,
+        image: avatarUrl,
         url: pageUrl,
         mainEntityOfPage: { '@id': `${pageUrl}#profile` },
         identifier: orcidIdentifier,
         email: data.profile.email ? `mailto:${data.profile.email}` : undefined,
-        homeLocation: data.profile.location
-          ? {
-              '@type': 'Place',
-              name: data.profile.location,
-            }
+        affiliation: currentOrganizations.length
+          ? currentOrganizations
           : undefined,
-        affiliation: educationOrganizations,
         alumniOf: alumniOrganizations.length ? alumniOrganizations : undefined,
         knowsAbout: settings.keywords
           .split(',')
@@ -617,70 +692,135 @@ export function buildBreadcrumbJsonLd(
   };
 }
 
+/**
+ * CMS'te tür serbest metindir ("Makale", "Akademik Makale"…). Makale iddiası
+ * yalnız DOI veya kaynak adresiyle doğrulanabiliyorsa şemaya yazılır.
+ */
+export function publicationSchemaType(
+  item: PublicationItem
+): 'Chapter' | 'ScholarlyArticle' | 'CreativeWork' {
+  const type = (item.type || '').toLocaleLowerCase('tr-TR');
+  if (type.includes('bölüm')) return 'Chapter';
+  return type.includes('makale') && publicationSourceUrl(item)
+    ? 'ScholarlyArticle'
+    : 'CreativeWork';
+}
+
+export function publicationSourceUrl(item: PublicationItem): string | undefined {
+  if (!item.doi || item.doi === '#') return safeHttpUrl(item.url);
+  return /^https?:\/\//i.test(item.doi)
+    ? item.doi
+    : `https://doi.org/${item.doi.replace(/^doi:\s*/i, '')}`;
+}
+
+/** /yayinlar ve /projeler dizinlerinin ortak CollectionPage grafiği. */
+export function buildCollectionJsonLd(
+  input: {
+    name: string;
+    description?: string;
+    path: string;
+    items: Array<Record<string, unknown>>;
+  },
+  data: PortfolioData
+) {
+  const url = absoluteUrl(input.path);
+  const ownerName = normalizeSeoSettings(
+    data.seoSettings,
+    data.profile.fullName
+  ).authorName;
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'CollectionPage',
+        '@id': `${url}#page`,
+        url,
+        name: input.name,
+        description: input.description,
+        inLanguage: 'tr-TR',
+        isPartOf: { '@id': `${absoluteUrl('/')}#website` },
+        about: { '@id': personId() },
+        mainEntity: input.items.length
+          ? {
+              '@type': 'ItemList',
+              numberOfItems: input.items.length,
+              itemListElement: input.items.map((item, index) => ({
+                '@type': 'ListItem',
+                position: index + 1,
+                item,
+              })),
+            }
+          : undefined,
+      },
+      personNode(ownerName),
+    ],
+  };
+}
+
+export function publicationListNode(item: PublicationItem) {
+  const type = publicationSchemaType(item);
+  return {
+    '@type': type,
+    name: item.title,
+    url: isContentPublished(item.detailStatus, item.publishedAt)
+      ? absoluteUrl(`/yayinlar/${publicationSlug(item)}`)
+      : publicationSourceUrl(item),
+    datePublished: item.year || undefined,
+    author: { '@id': personId() },
+    ...(item.publisher
+      ? type === 'ScholarlyArticle'
+        ? { isPartOf: { '@type': 'Periodical', name: item.publisher } }
+        : { publisher: { '@type': 'Organization', name: item.publisher } }
+      : {}),
+  };
+}
+
+export function projectListNode(item: ProjectItem) {
+  return {
+    '@type': 'CreativeWork',
+    name: item.title,
+    description: item.excerpt || item.description || undefined,
+    url: isContentPublished(item.detailStatus, item.publishedAt)
+      ? absoluteUrl(`/projeler/${projectSlug(item)}`)
+      : safeHttpUrl(item.url),
+    creator: { '@id': personId() },
+    keywords: item.tags?.length ? item.tags : undefined,
+  };
+}
+
 export function buildPublicationJsonLd(
   item: PublicationItem,
   data: PortfolioData
 ) {
   const path = `/yayinlar/${publicationSlug(item)}`;
-  const schemaType =
-    item.type === 'Kitap Bölümü'
-      ? 'Chapter'
-      : item.type === 'Makale'
-        ? 'ScholarlyArticle'
-        : 'CreativeWork';
-  const sourceUrl =
-    item.doi && item.doi !== '#'
-      ? /^https?:\/\//i.test(item.doi)
-        ? item.doi
-        : `https://doi.org/${item.doi.replace(/^doi:\s*/i, '')}`
-      : safeHttpUrl(item.url);
+  const isArticle = publicationSchemaType(item) === 'ScholarlyArticle';
+  const sourceUrl = publicationSourceUrl(item);
+  const ownerName = normalizeSeoSettings(
+    data.seoSettings,
+    data.profile.fullName
+  ).authorName;
   return {
     '@context': 'https://schema.org',
-    '@type': schemaType,
+    '@type': publicationSchemaType(item),
     '@id': `${absoluteUrl(path)}#work`,
     mainEntityOfPage: absoluteUrl(path),
     headline: item.title,
     name: item.title,
     description: item.excerpt || truncateText(item.content || item.title),
-    datePublished: item.publishedAt || item.year,
+    // `publishedAt` bu sitedeki detay sayfasının tarihidir, eserin değil.
+    datePublished: item.year || undefined,
     dateModified: item.updatedAt || item.publishedAt || undefined,
-    author: {
-      '@type': 'Person',
-      '@id': `${absoluteUrl('/')}#person`,
-      name: normalizeSeoSettings(data.seoSettings, data.profile.fullName).authorName,
-      url: absoluteUrl('/'),
-    },
-    publisher: item.publisher
-      ? { '@type': 'Organization', name: item.publisher }
-      : undefined,
+    author: personNode(ownerName),
+    isPartOf:
+      isArticle && item.publisher
+        ? { '@type': 'Periodical', name: item.publisher }
+        : undefined,
+    publisher:
+      !isArticle && item.publisher
+        ? { '@type': 'Organization', name: item.publisher }
+        : undefined,
     sameAs: sourceUrl,
-    image: item.coverImageUrl || undefined,
-  };
-}
-
-export function buildArticleJsonLd(item: ArticleItem, data: PortfolioData) {
-  const path = `/yazilar/${item.slug}`;
-  return {
-    '@context': 'https://schema.org',
-    '@type': 'Article',
-    '@id': `${absoluteUrl(path)}#article`,
-    mainEntityOfPage: absoluteUrl(path),
-    headline: item.title,
-    description: item.excerpt,
-    datePublished: item.publishedAt,
-    dateModified: item.updatedAt || item.publishedAt,
-    inLanguage: item.locale === 'en' ? 'en-US' : 'tr-TR',
-    author: {
-      '@type': 'Person',
-      '@id': `${absoluteUrl('/')}#person`,
-      name:
-        item.authorName ||
-        normalizeSeoSettings(data.seoSettings, data.profile.fullName).authorName,
-      url: absoluteUrl('/'),
-    },
-    image: item.coverImageUrl || undefined,
-    keywords: item.relatedKeywords,
-    citation: item.references,
+    image: indexableImageUrl(item.coverImageUrl),
   };
 }
 
@@ -693,25 +833,24 @@ export function buildProjectJsonLd(item: ProjectItem, data: PortfolioData) {
     mainEntityOfPage: absoluteUrl(path),
     name: item.title,
     description: item.excerpt || item.description,
-    dateCreated: item.publishedAt || undefined,
     dateModified: item.updatedAt || item.publishedAt || undefined,
-    creator: {
-      '@type': 'Person',
-      '@id': `${absoluteUrl('/')}#person`,
-      name: normalizeSeoSettings(data.seoSettings, data.profile.fullName).authorName,
-      url: absoluteUrl('/'),
-    },
-    image: item.coverImageUrl || undefined,
+    creator: personNode(
+      normalizeSeoSettings(data.seoSettings, data.profile.fullName).authorName
+    ),
+    image: indexableImageUrl(item.coverImageUrl),
     keywords: item.tags,
     mentions: item.relatedPublicationIds
       ?.map((id) => data.publications.find((publication) => publication.id === id))
-      .filter(Boolean)
+      // Yayınlanmamış detaylar 404 döner; şemaya da girmemeli.
+      .filter(
+        (publication): publication is PublicationItem =>
+          Boolean(publication) &&
+          isContentPublished(publication?.detailStatus, publication?.publishedAt)
+      )
       .map((publication) => ({
-        '@type': 'CreativeWork',
-        name: publication?.title,
-        url: publication
-          ? absoluteUrl(`/yayinlar/${publicationSlug(publication)}`)
-          : undefined,
+        '@type': publicationSchemaType(publication),
+        name: publication.title,
+        url: absoluteUrl(`/yayinlar/${publicationSlug(publication)}`),
       })),
   };
 }

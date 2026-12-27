@@ -1,9 +1,14 @@
 import Link from 'next/link';
 import { ArrowUpRight, BookOpen, FileText, FolderKanban } from 'lucide-react';
 import type { PortfolioData } from '@/lib/types';
-import { isContentPublished } from '@/lib/seo';
 
-export function AcademicArchivesSection({ data }: { data: PortfolioData }) {
+export function AcademicArchivesSection({
+  data,
+  blogPostCount,
+}: {
+  data: PortfolioData;
+  blogPostCount: number;
+}) {
   const archives = [
     {
       href: '/yayinlar',
@@ -20,13 +25,10 @@ export function AcademicArchivesSection({ data }: { data: PortfolioData }) {
       icon: FolderKanban,
     },
     {
-      href: '/yazilar',
+      href: '/blog/arsiv',
       label: 'Akademik yazılar',
       description: 'Kaynaklı incelemeler, kavramsal değerlendirmeler ve araştırma notları.',
-      count: (data.articles || []).filter(
-        (item) =>
-          item.locale === 'tr' && isContentPublished(item.status, item.publishedAt)
-      ).length,
+      count: blogPostCount,
       icon: FileText,
     },
   ];

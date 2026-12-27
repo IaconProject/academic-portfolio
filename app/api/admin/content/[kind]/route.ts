@@ -7,7 +7,8 @@ import {
   revalidateSeoRoutes,
   zodFields,
 } from '@/lib/admin-api';
-import { normalizePath, slugifyTurkish } from '@/lib/seo';
+import { recordPathRedirect } from '@/lib/seo-redirects';
+import { slugifyTurkish } from '@/lib/seo';
 import { optionalUrlSchema } from '@/lib/admin-content-validation';
 
 export const dynamic = 'force-dynamic';
@@ -288,16 +289,10 @@ async function save(
   }
 
   if (previous?.slug && previous.slug !== slug) {
-    const fromPath = pathFor(kind, previous.slug, previous.locale || value.locale);
-    const toPath = pathFor(kind, slug, value.locale);
-    await serverSupabase.from('seo_redirects').upsert({
-      from_path: normalizePath(fromPath),
-      to_path: normalizePath(toPath),
-      status_code: 308,
-      reason: 'Slug değişikliği',
-      is_active: true,
-      updated_at: new Date().toISOString(),
-    });
+    await recordPathRedirect(
+      pathFor(kind, previous.slug, previous.locale || value.locale),
+      pathFor(kind, slug, value.locale)
+    );
   }
 
   const savedStatus = kind === 'articles' ? data.status : data.detail_status;

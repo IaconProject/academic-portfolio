@@ -31,7 +31,7 @@ export function BlogFooter({
               {settings.description}
             </p>
             <Link href="/" className="blog-focus-ring mt-6 inline-block border-b border-stone-500 pb-1 text-sm font-semibold text-stone-800 dark:text-stone-200">
-              Muhammed Akan hakkında ↗
+              {settings.authorName} hakkında ↗
             </Link>
           </div>
 

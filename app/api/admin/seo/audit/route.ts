@@ -22,14 +22,7 @@ export async function POST(request: Request) {
         score: result.score,
         category_scores: result.categoryScores,
         issues: result.issues,
-        checked_urls: [
-          '/',
-          '/yayinlar',
-          '/projeler',
-          '/yazilar',
-          '/sitemap.xml',
-          '/robots.txt',
-        ],
+        checked_urls: result.checkedUrls || [],
         created_at: result.checkedAt,
       })
       .select('id')

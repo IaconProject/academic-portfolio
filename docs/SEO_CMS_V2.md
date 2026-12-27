@@ -15,6 +15,12 @@ birleştirir. Yetkili origin yalnız sunucu ortamındaki `SITE_URL` değeridir.
 3. Migration sonrasında mevcut yayın, proje ve `seo_settings` satırlarının
    korunduğunu; `seo_site_settings`, `seo_pages`, `seo_redirects`, `articles`,
    `seo_revisions` ve `seo_audit_runs` tablolarının oluştuğunu doğrulayın.
+   Blog için ayrıca şu dosyaları bu sırayla uygulayın; uygulanmadıkça `/blog`
+   boş açılır ve panelden yazı kaydedilemez (SEO denetimi bunu kritik olarak
+   bildirir):
+   - `supabase/migrations/20260824185547_advanced_blog_cms.sql`
+   - `supabase/migrations/20260824223000_blog_cms_atomic_workflows.sql`
+   - `supabase/migrations/20260824235000_blog_newsletter_privacy_analytics.sql`
 4. Vercel Production ortam değişkenlerini aşağıdaki sözleşmeye göre tanımlayın.
 5. Önce `SEO_CMS_V2=false` ile teknik canonical/noindex sürümünü yayınlayabilir,
    veritabanını doğruladıktan sonra bayrağı `true` yapabilirsiniz.
@@ -59,7 +65,9 @@ metadata, sitemap, schema ve içerik yayınlama çalışmaya devam eder.
   geçerli slug ve görsel kullanılıyorsa alt metin zorunludur.
 - `scheduled` içerikte ISO tarih zorunludur. Zamanı gelen içerik otomatik olarak
   halka açık sayfa, sitemap ve RSS kurallarına girer.
-- Slug değişikliği eski yol için otomatik 308 kaydı üretir.
+- Yayındaki yayın, proje, blog yazısı, kategori, etiket veya serinin slug’ı
+  değişirse eski yol için otomatik 308 kaydı oluşur. Kayıt sunucu anahtarı
+  (`SUPABASE_SERVICE_ROLE_KEY`) gerektirir.
 - Sayfa metadata değişiklikleri revizyon tablosuna snapshot olarak yazılır ve
   SEO panelinden geri yüklenebilir.
 - İngilizce içerik modeli hazırdır; `/en/...` sunum şablonları açılana kadar
@@ -83,6 +91,14 @@ metadata, sitemap, schema ve içerik yayınlama çalışmaya devam eder.
 - XML sitemap yalnız `index=true`, sitemap’e dahil, canonical override’ı olmayan
   sistem sayfalarını ve ilgili içerik türü etkinse yayınlanmış detay sayfalarını
   listeler. Global indeksleme veya sitemap yayını kapalıysa boş çıktı üretir.
+- `/robots.txt` ve `/sitemap.xml` istek anında üretilir (`force-dynamic`).
+  Önceden üretilirse Vercel ikisini statik dosya olarak yayınlar ve bir sonraki
+  deploy’a kadar güncellemez.
+- Blogda yazısı olmayan arşiv, seri, kategori ve etiket sayfaları `noindex`
+  olur ve sitemap’e girmez; ilk yayınlanan yazıyla kendiliğinden açılır. Arama
+  ve filtre sonuçları her zaman `noindex, follow` kalır.
+- Veritabanı okunamazsa demo içerik gösterilmez: önbellekteki son iyi sürüm
+  sunulur, o da yoksa 5xx döner. robots.txt varsayılan kurallarla 200 döner.
 - Ek sitemap yollarına yalnız 200 dönen, canonical, indekslenebilir site içi
   URL’ler yazılmalıdır. `changefreq` ve `priority` alanları editöre özellikle
   eklenmemiştir; güncellik gerçek `lastmod` değerleriyle aktarılır.

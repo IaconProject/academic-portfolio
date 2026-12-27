@@ -7,8 +7,19 @@ const slugSchema = z
   .max(100)
   .regex(
     /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-    'Yalnızca küçük harf, rakam ve tire kullanın.'
+    'Yalnızca küçük harf, rakam ve tire kullanın.',
   );
+
+// Bu adlar /blog altında sabit sayfadır; aynı adlı yazı hiç açılmaz.
+const RESERVED_POST_SLUGS = new Set([
+  'ara',
+  'arsiv',
+  'bulten',
+  'etiket',
+  'kategori',
+  'seri',
+  'seriler',
+]);
 
 const optionalId = z.union([z.string().uuid(), z.literal('')]).optional();
 const optionalDate = z
@@ -32,7 +43,9 @@ export const blogPostInputSchema = z
   .object({
     id: optionalId,
     locale: z.enum(['tr', 'en']).default('tr'),
-    slug: slugSchema,
+    slug: slugSchema.refine((slug) => !RESERVED_POST_SLUGS.has(slug), {
+      message: 'Bu kısa ad blogdaki sabit bir sayfaya ait. Başka bir ad seçin.',
+    }),
     title: z.string().trim().min(1, 'Başlık zorunludur.').max(240),
     subtitle: z.string().trim().max(360).default(''),
     excerpt: z.string().trim().max(640).default(''),
@@ -44,13 +57,20 @@ export const blogPostInputSchema = z
     seriesId: optionalId,
     seriesOrder: z.number().int().min(1).max(10000).nullable().optional(),
     coverAssetId: optionalId,
-    coverImageUrl: z.union([z.string().url().max(2000), z.literal('')]).default(''),
+    coverImageUrl: z
+      .union([z.string().url().max(2000), z.literal('')])
+      .default(''),
     coverImageAlt: z.string().trim().max(500).default(''),
-    canonicalUrl: z.union([z.string().url().max(2000), z.literal('')]).default(''),
+    canonicalUrl: z
+      .union([z.string().url().max(2000), z.literal('')])
+      .default(''),
     seoTitle: z.string().trim().max(120).default(''),
     seoDescription: z.string().trim().max(320).default(''),
     focusKeyword: z.string().trim().max(160).default(''),
-    relatedKeywords: z.array(z.string().trim().min(1).max(160)).max(30).default([]),
+    relatedKeywords: z
+      .array(z.string().trim().min(1).max(160))
+      .max(30)
+      .default([]),
     tagIds: z.array(z.string().uuid()).max(50).default([]),
     sources: z.array(blogSourceInputSchema).max(100).default([]),
     isFeatured: z.boolean().default(false),
@@ -68,6 +88,24 @@ export const blogPostInputSchema = z
         path: ['scheduledFor'],
         message: 'Zamanlanmış bir yazı için yayın tarihi zorunludur.',
       });
+    }
+    if (value.status === 'scheduled' || value.status === 'published') {
+      const hasText = value.contentHtml.replace(/<[^>]*>|&nbsp;/g, '').trim();
+      if (!hasText && !/<img\b|data-latex=/i.test(value.contentHtml)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['contentHtml'],
+          message: 'Yayınlanacak yazının gövdesi boş olamaz.',
+        });
+      }
+      if (!value.excerpt && !value.seoDescription) {
+        context.addIssue({
+          code: 'custom',
+          path: ['excerpt'],
+          message:
+            'Yayınlamak için özet veya SEO açıklaması girin; arama sonucunda ve paylaşım kartında bu metin görünür.',
+        });
+      }
     }
     if (value.coverImageUrl && !value.coverImageAlt) {
       context.addIssue({
@@ -136,7 +174,7 @@ export const blogSettingsInputSchema = z.object({
       z.object({
         label: z.string().trim().min(1).max(80),
         url: z.string().url().max(2000),
-      })
+      }),
     )
     .max(20),
   theme: z.record(z.string(), z.unknown()),

@@ -7,7 +7,10 @@ import {
   blogSeriesInputSchema,
   blogTagInputSchema,
 } from '@/lib/blog/admin-schema';
-import { revalidateBlogPublication } from '@/lib/blog/revalidation';
+import {
+  redirectRenamedBlogPath,
+  revalidateBlogPublication,
+} from '@/lib/blog/revalidation';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,6 +44,12 @@ function tableFor(kind: z.infer<typeof kindSchema>) {
   if (kind === 'tag') return 'blog_tags' as const;
   return 'blog_series' as const;
 }
+
+const TOPIC_PATHS = {
+  category: '/blog/kategori',
+  tag: '/blog/etiket',
+  series: '/blog/seri',
+} as const;
 
 function normalizeTaxonomy(kind: z.infer<typeof kindSchema>, item: unknown) {
   if (kind === 'category') {
@@ -112,6 +121,12 @@ export async function PUT(request: NextRequest) {
     const value = normalizeTaxonomy(kind, item);
     if (!value.id) throw new Error('Taxonomy id required');
     const { id, ...updateValue } = value;
+    const previous = await identity.client
+      .from(tableFor(kind))
+      .select('slug')
+      .eq('id', id)
+      .maybeSingle();
+    if (previous.error) throw previous.error;
     const { data, error } = await identity.client
       .from(tableFor(kind))
       .update(updateValue as never)
@@ -119,6 +134,12 @@ export async function PUT(request: NextRequest) {
       .select('*')
       .single();
     if (error) throw error;
+    if (previous.data?.slug) {
+      await redirectRenamedBlogPath(
+        `${TOPIC_PATHS[kind]}/${previous.data.slug}`,
+        `${TOPIC_PATHS[kind]}/${value.slug}`
+      );
+    }
     revalidateBlogPublication();
     return blogAdminJson({ item: data });
   } catch (error) {
